@@ -20,7 +20,7 @@ Alice가 $a$개, Bob이 $b$개, 가운데 더미에 $c$개의 돌이 있을 때 
 
 Bob이 매번 0개를 가져가면 Alice가 가져가는 총량 $y$($0 \le y \le c$)에 대해 최종 차이는 $\lvert a + y - b \rvert$이고, 이는 $y$에 대해 볼록해서 양 끝인 $\lvert a - b \rvert$와 $\lvert a + c - b \rvert$ 중 큰 쪽을 넘지 못하므로, Bob이 이 전략으로 차이를 그 큰 쪽 이하로 만들 수 있어 답도 그 이하이다.
 
-반대로 Alice가 첫 턴에 전부 가져가면 Bob이 더 가져갈 돌이 없어 차이가 $\lvert a + c - b \rvert$로 정해지고, $a < b$일 때는 Alice가 계속 0개를 가져가면 Bob이 가져가는 돌은 Bob의 더미만 키워 차이가 $b - a$ 아래로 내려가지 않으므로 $\lvert a - b \rvert$도 보장된다. $a \ge b$이면 $a + c - b \ge \lvert a - b \rvert$라 앞의 것만으로 충분해서, 어느 경우든 답은 $\max(\lvert a + c - b \rvert, \lvert a - b \rvert)$이다.
+반대로 Alice가 첫 턴에 전부 가져가면 Bob이 더 가져갈 돌이 없어 차이가 $\lvert a + c - b \rvert$로 정해지고, $a < b$일 때는 Alice가 계속 0개를 가져가면 Bob이 가져가는 돌은 Bob의 더미만 키워 차이가 $b - a$ 아래로 내려가지 않으므로 $\lvert a - b \rvert$도 보장된다. $a \ge b$이면 $a + c - b \ge \lvert a - b \rvert$라 전부 가져가는 전략만으로 충분해서, 어느 경우든 답은 $\max(\lvert a + c - b \rvert, \lvert a - b \rvert)$이다.
 
 ---
 
@@ -47,7 +47,5 @@ int main() {
     while (t--) solve();
 }
 ```
-
-지문이 64비트 정수형을 쓰라고 요구해 `long long`으로 받았다.
 
 ---

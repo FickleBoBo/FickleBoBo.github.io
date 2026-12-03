@@ -37,6 +37,6 @@ WHERE EXISTS (
 ORDER BY d.ID
 ```
 
-`&`는 `=`보다 먼저 계산되므로 괄호 없이도 `(d.SKILL_CODE & s.CODE) = s.CODE`로 읽힌다.
+`&`는 `=`보다 먼저 계산되므로 `d.SKILL_CODE & s.CODE`를 괄호로 묶지 않았다.
 
 ---

@@ -40,9 +40,9 @@ void solve() {
 
     int sum = x + y;
     int res = 0;
-    for (int b = 29; b >= 0; b--) {
-        if ((sum & (1 << b)) && (res | (1 << b)) <= x) {
-            res |= 1 << b;
+    for (int i = 29; i >= 0; i--) {
+        if ((sum & (1 << i)) && (res | (1 << i)) <= x) {
+            res |= 1 << i;
         }
     }
 

@@ -164,6 +164,7 @@ tags:
   "floyd's cycle detection": { parents: [] }
   sliding window: { parents: [] }
   coordinate compression: { parents: [] }
+  traceback: { parents: [] }
 
   # ── 문제 형식 (풀이 판정과 독립, 판정 원칙 7번) ───────────────────
   interactive: { parents: [] }

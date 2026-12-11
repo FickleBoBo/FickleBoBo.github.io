@@ -81,7 +81,7 @@ bit manipulation은 XOR/AND/시프트 등 비트 자체의 성질을 이용하�
 
 ### game theory, sprague grundy, dynamic programming
 
-game theory는 두 사람이 번갈아 두는 게임의 승패·필승 전략을 다루는 문제 전반이다. sprague grundy는 독립된 게임들의 그런디 수를 XOR로 합쳐 판정하는 계열에 붙인다. 그런디 수를 mex로 직접 구하는 경우뿐 아니라 일반 님의 XOR 판정(더미 크기가 곧 그런디 수)과 님으로 환원되는 문제(님블 등)도 포함한다. 미제르 님에는 붙이지 않는다. 승패를 작은 상태부터 점화식으로 채우면(돌 게임 3·4) dynamic programming을 함께, 홀짝·주기 규칙으로 바로 판정되면 game theory만 붙인다.
+game theory는 두 사람이 번갈아 두는 게임의 승패·필승 전략을 다루는 문제 전반이다. sprague grundy는 독립된 게임들의 그런디 수를 XOR로 합쳐 판정하는 계열에 붙인다. 그런디 수를 mex로 직접 구하는 경우뿐 아니라 일반 님의 XOR 판정(더미 크기가 곧 그런디 수)과 님으로 환원되는 문제(님블 등)도 포함한다. 미제르 님에는 붙이지 않는다. 승패를 작은 상태부터 점화식으로 채우면(돌 게임 3·4) dynamic programming을 함께, 홀짝·주기 규칙으로 바로 판정되면 game theory만 붙인다. minimax는 두 사람이 번갈아 두며 각자 점수·획득량을 최대화할 때의 결과를, 상대의 최선을 전제로 다음 상태의 값에서 고르는 풀이에 붙인다. 승패만 판정하면 붙이지 않는다.
 
 ### divide and conquer, divide and conquer optimization
 

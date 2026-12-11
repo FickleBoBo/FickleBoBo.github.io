@@ -115,6 +115,7 @@ tags:
   binary exponentiation: { parents: [math] }
   game theory: { parents: [math] }
   sprague grundy: { parents: [game theory] }
+  minimax: { parents: [game theory] }
   fft: { parents: [math] }
   gaussian elimination: { parents: [math] }
   linear basis: { parents: [math] }

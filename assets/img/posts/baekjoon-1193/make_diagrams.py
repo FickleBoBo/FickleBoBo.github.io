@@ -1,21 +1,17 @@
-"""BaekJoon #1193 분수찾기의 지그재그 순서 도식(정적 SVG 2개)을 다시 만든다.
+"""BaekJoon #1193 분수찾기 포스트 1절의 도식(정적 SVG)을 만든다.
 
 같은 폴더(`assets/img/posts/baekjoon-1193/`)에 만든다:
-  zigzag-{light,dark}.svg   분수 표의 1~4번째 대각선과 지그재그 진행 방향, `X = 9`가 놓인 대각선과 답.
+  zigzag-{light,dark}.svg   분수를 대각선 단위로 한 줄에 늘어놓고, X = 9에서 대각선 크기를 빼 3/2를 찾는 과정
 
-아이디어에서 글로 따라가기 어려운 부분(짝수·홀수 번째 대각선에서 분자가 커지고 작아지는 방향이 뒤바뀌는
-배치)을 한 장에 보이는 것이 목적이다. 열 위의 `d = n` 라벨은 그 열의 첫 행에서 시작하는 대각선을 가리킨다.
+입력 선택 이유: X = 9다. 대각선 1~3(크기 1, 2, 3)을 빼고 3이 남아 4번째 대각선의 3번째 분수 3/2가 된다. 앞의 대각선 셋이
+  홀수·짝수·홀수라 분자가 줄고 느는 방향이 번갈아 바뀌는 것도 한 그림에서 보이고, 멈추는 대각선(4번째)은 분자가 느는 쪽이다.
+구성: 위 줄에 1번째부터 10번째까지 분수를 순번과 함께 늘어놓고 대각선마다 묶는다(묶음 아래에 몇 번째 대각선인지, 분수가 몇 개인지,
+  분자가 커지는지 작아지는지). 지그재그 표에서 분자 + 분모가 같은 분수를 모은 것이 한 묶음이다. 아래에는 코드의 while 반복
+  (x에서 대각선 크기를 뺌)을 한 줄씩 적는다. 연한 회색 = 크기를 빼고 지나간 대각선(1~3번째), 연한 파랑 = 멈춘 대각선(4번째),
+  초록 = 찾는 분수(9번째)다.
 
-입력 선택 이유: 지문 예제(`9` → `3/2`)다. 4번째 대각선까지 나와 홀수·짝수 방향이 두 번씩 보이고,
-9는 대각선의 끝이 아니라 중간(k = 3)이라 순번 k가 드러난다.
-
-값은 손으로 적지 않는다. 대각선을 번갈아 훑어 순서를 만들고, 지문 예제 10개와 아이디어의 식, 포스트의
-Python 코드 블록을 실제로 돌린 결과가 모두 같은지 assert로 대조한다.
-색은 IMAGE_STYLE.md 역할표대로 지나간 대각선=tint(처리 끝), X가 있는 대각선=blue(지금 보는 대상),
-답=green(확정·정답), 아직 가지 않은 진행=dim이다.
-
-크기·글자·제목/범례/결론 위치는 `diagram.py` 공용 틀(IMAGE_STYLE.md)을 따른다.
-칸 간격만 8에서 20으로 넓혔다. 칸 사이에 진행 화살표가 보여야 하기 때문이다.
+값은 손으로 적지 않고 포스트 코드의 반복(diag = 1부터, x > diag인 동안 x -= diag)과 분수 공식으로 계산한다. 순번 1~10의 분수는
+포스트 Python 코드를 실제로 돌린 출력과, 대각선을 하나씩 늘어놓아(홀수 번째는 뒤집어) 만든 독립 목록을 모두 assert로 대조한다.
 
 사용법:
     python3 make_diagrams.py [출력 디렉토리]   # 기본: 이 스크립트가 있는 폴더
@@ -23,11 +19,9 @@ Python 코드 블록을 실제로 돌린 결과가 모두 같은지 assert로 �
 diagram.py(팔레트·헬퍼)를 바꾸면 결과가 달라진다. 다시 만들었다면 SVG를 눈으로 확인한 뒤 커밋한다.
 """
 
-import io
-import math
 import re
+import subprocess
 import sys
-from contextlib import redirect_stdout
 from pathlib import Path
 
 HERE = Path(__file__).resolve()
@@ -36,192 +30,214 @@ sys.path.insert(0, str(REPO / ".claude" / "skills" / "_shared" / "image"))  # di
 
 from diagram import (
     CANVAS_W,
-    CELL_H,
-    CELL_W,
-    FS_CELL,
-    HEADER_H,
-    LEGEND_ROW,
-    ROW,
-    caption,
-    emit,
+    MARGIN,
+    W_EMP,
+    W_REG,
+    emit_static,
     header,
-    legend,
+    line,
     rect,
     svg,
     text,
 )
 
 DEFAULT_OUT = HERE.parent
-X = 9
-D = 4  # 그리는 대각선 수
-GAP = 20  # 화살표가 보이도록 넓힌 칸 간격
-X0 = (CANVAS_W - (D * CELL_W + (D - 1) * GAP)) // 2
-TOP = HEADER_H + 14  # 열 라벨 아래 격자 시작 y
-SAMPLES = {
-    1: "1/1",
-    2: "1/2",
-    3: "2/1",
-    4: "3/1",
-    5: "2/2",
-    6: "1/3",
-    7: "1/4",
-    8: "2/3",
-    9: "3/2",
-    14: "2/4",
-}
+X = 9  # 찾을 순번
+D = 4  # 보일 대각선 수(1~D번째)
+
+CW, CH, GAP_IN, GAP_GROUP = 44, 50, 0, 16  # 칸 폭·높이, 묶음 안 칸 사이, 묶음 사이 간격
+STRIP_Y = 92  # 분수 줄 윗변
+CALC_Y = 256  # 계산 줄 첫 y
+HEIGHT = 380
 
 
-def zigzag(count):
-    """대각선을 번갈아 훑어 (분자, 분모, 대각선 번호, 대각선 안 순번)을 순서대로 만든다."""
-    out, d = [], 1
-    while len(out) < count:
-        numerators = range(1, d + 1) if d % 2 == 0 else range(d, 0, -1)
-        for k, p in enumerate(numerators, 1):
-            out.append((p, d + 1 - p, d, k))
-        d += 1
-    return out
+def frac(x):
+    """포스트 코드와 같은 순서로 x번째 분수 (분자, 분모)와, 그 분수가 있는 대각선·대각선 안 순번·뺀 값들."""
+    diag, subs = 1, []
+    while x > diag:
+        subs.append((x, diag))
+        x -= diag
+        diag += 1
+    if diag % 2 == 0:
+        p, q = x, diag + 1 - x
+    else:
+        p, q = diag + 1 - x, x
+    return (p, q), diag, x, subs
 
 
-def post_solution_result(x):
-    """포스트의 Python 코드 블록을 실제로 돌려 출력한다. 포스트가 없으면 None."""
-    for d in ("_drafts", "_posts"):
-        for path in (REPO / d).glob("*/*BaekJoon 1193 *.md"):
-            code = re.search(r"```python\n(.*?)```", path.read_text(), re.DOTALL).group(
-                1
-            )
-            stdin, buf = sys.stdin, io.StringIO()
-            sys.stdin = io.StringIO(f"{x}\n")
-            try:
-                with redirect_stdout(buf):
-                    exec(code, {})
-            finally:
-                sys.stdin = stdin
-            return buf.getvalue().strip()
+def independent(n):
+    """따로 만든 목록: 대각선 d의 분수를 분자 1..d로 늘어놓고 홀수 번째는 뒤집어 이어 붙인다."""
+    out = []
+    for d in range(1, n + 1):
+        cells = [(p, d + 1 - p) for p in range(1, d + 1)]
+        out += cells[::-1] if d % 2 == 1 else cells
+        if len(out) >= n:
+            break
+    return out[:n]
+
+
+def eul(n):
+    """숫자 n 뒤에 붙는 목적격 조사(을/를)."""
+    return "을" if str(n)[-1] in "013678" else "를"
+
+
+def post_path():
+    for p in (REPO / "_posts").glob("baekjoon/*BaekJoon 1193 *.md"):
+        return p
     return None
 
 
-def build_frame():
-    order = zigzag(max(SAMPLES))
-    for n, want in SAMPLES.items():
-        p, q, d, k = order[n - 1]
-        assert f"{p}/{q}" == want  # 훑은 순서 = 지문 예제
-        assert (p, q) == ((k, d + 1 - k) if d % 2 == 0 else (d + 1 - k, k))  # 본문 식
-        sol = post_solution_result(n)
-        assert sol is None or sol == want  # 포스트 코드의 출력과 같다
-    p, q, d, k = order[X - 1]
-    assert d == D and X - sum(range(1, d)) == k
-    return dict(cells=order[: sum(range(1, D + 1))], target=(p, q, d, k))
+def run_post(x):
+    """포스트 Python 코드를 실제로 돌린 출력("p/q"). 포스트가 없으면 None."""
+    p = post_path()
+    if p is None:
+        return None
+    code = re.search(r"```python\n(.*?)```", p.read_text(), re.S).group(1)
+    return subprocess.run(
+        [sys.executable, "-I", "-c", code],
+        input=f"{x}\n",
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
 
 
-def center(p, q):
-    """분자 p가 행, 분모 q가 열인 칸의 중심."""
-    return (
-        X0 + (q - 1) * (CELL_W + GAP) + CELL_W / 2,
-        TOP + (p - 1) * (CELL_H + GAP) + CELL_H / 2,
+def layout():
+    """묶음(대각선)마다 칸 왼쪽 x 목록을 만든다. 전체 폭을 가운데로 맞춘다."""
+    sizes = list(range(1, D + 1))
+    total = sum(sizes) * CW + (len(sizes) - 1) * GAP_GROUP
+    x = (CANVAS_W - total) // 2
+    groups = []
+    for d in sizes:
+        xs = [x + i * CW for i in range(d)]
+        groups.append(xs)
+        x += d * CW + GAP_GROUP
+    return groups
+
+
+def make_draw(order, stop_diag, target, subs, left):
+    groups = layout()
+
+    def draw(c):
+        body = header(c, f"X = {X}")
+        n = 0
+        for d, xs in enumerate(groups, 1):
+            for x in xs:
+                n += 1
+                p, q = order[n - 1]
+                if n == target:
+                    fill, stroke, col, sw, wt = c["ok_t"], c["ok"], c["ok"], 3, W_EMP
+                elif d == stop_diag:
+                    fill, stroke, col, sw, wt = (
+                        c["judge_t"],
+                        c["judge"],
+                        c["judge"],
+                        2,
+                        W_REG,
+                    )
+                else:
+                    fill, stroke, col, sw, wt = (
+                        c["tint"],
+                        c["text"],
+                        c["text"],
+                        1.5,
+                        W_REG,
+                    )
+                body += text(
+                    x + CW / 2,
+                    STRIP_Y - 14,
+                    n,
+                    c["muted"] if n != target else c["ok"],
+                    13,
+                    weight=W_REG,
+                )
+                body += rect(x, STRIP_Y, CW, CH, fill, stroke, sw, rx=6)
+                body += text(
+                    x + CW / 2, STRIP_Y + CH / 2, f"{p}/{q}", col, 17, weight=wt
+                )
+            # 묶음 이름: 묶음 아래 괄호선, 몇 번째 대각선인지, 분수가 몇 개인지, 분자가 느는지 주는지
+            x1, x2 = xs[0] + 3, xs[-1] + CW - 3
+            by = STRIP_Y + CH + 12
+            body += line(x1, by, x2, by, c["text"], 2)
+            body += line(x1, by - 5, x1, by, c["text"], 2)
+            body += line(x2, by - 5, x2, by, c["text"], 2)
+            cx = (x1 + x2) / 2
+            body += text(cx, by + 22, f"{d}번째", c["text"], 13, mono=False)
+            body += text(cx, by + 42, f"{d}개", c["text"], 15, weight=W_EMP, mono=False)
+            if d > 1:
+                arrow = "분자 ↑" if d % 2 == 0 else "분자 ↓"
+                body += text(cx, by + 62, arrow, c["muted"], 13, mono=False)
+        # 계산: 코드의 while 반복을 한 줄씩
+        y = CALC_Y
+        chain = ",  ".join(f"{x} − {d} = {x - d}" for x, d in subs)
+        rows = [
+            (chain, c["text"], W_REG),
+            (f"{left} ≤ {stop_diag}이므로 멈춘다", c["text"], W_REG),
+            (
+                f"{stop_diag}번째 대각선의 {left}번째: {order[target - 1][0]}/{order[target - 1][1]}",
+                c["ok"],
+                W_EMP,
+            ),
+        ]
+        for s, col, wt in rows:
+            body += text(
+                MARGIN + 20, y, s, col, 16, anchor="start", mono=False, weight=wt
+            )
+            y += 30
+        # 범례
+        ly = y + 14
+        items = [
+            (c["tint"], c["text"], 1.5, "빼고 지나간 대각선"),
+            (c["judge_t"], c["judge"], 2, "멈춘 대각선"),
+            (c["ok_t"], c["ok"], 3, "찾는 분수"),
+        ]
+        lx = MARGIN + 20
+        for fill, stroke, sw, label in items:
+            body += rect(lx, ly - 9, 18, 18, fill, stroke, sw, rx=4)
+            body += text(lx + 26, ly, label, c["text"], 13, anchor="start", mono=False)
+            lx += 26 + 13 * len(label) + 22
+        return svg(CANVAS_W, HEIGHT, body, c)
+
+    return draw
+
+
+def main(out_dir):
+    out_dir = Path(out_dir)
+    n_cells = D * (D + 1) // 2
+    order = [frac(x)[0] for x in range(1, n_cells + 1)]
+    assert order == independent(n_cells)
+    (p, q), stop_diag, left, subs = frac(X)
+    assert (
+        (p, q) == (3, 2)
+        and stop_diag == 4
+        and left == 3
+        and subs == [(9, 1), (8, 2), (6, 3)]
     )
-
-
-def arrow(a, b, color, sw):
-    """칸 중심 a에서 b로 가는 화살표. 글자를 피해 양 끝을 칸 가장자리 근처에서 자른다."""
-    (x1, y1), (x2, y2) = a, b
-    length = math.hypot(x2 - x1, y2 - y1)
-    ux, uy = (x2 - x1) / length, (y2 - y1) / length
-    # 가로·세로·대각 방향마다 글자 영역(약 ±30, ±16)을 벗어나는 거리
-    cut = min(32 / abs(ux) if ux else math.inf, 19 / abs(uy) if uy else math.inf)
-    sx, sy = x1 + ux * cut, y1 + uy * cut
-    ex, ey = x2 - ux * cut, y2 - uy * cut
-    bx, by = ex - ux * 9, ey - uy * 9
-    line = (
-        f'<line x1="{sx:.1f}" y1="{sy:.1f}" x2="{bx:.1f}" y2="{by:.1f}" '
-        f'stroke="{color}" stroke-width="{sw}" stroke-linecap="round"/>'
+    posts = [run_post(x) for x in range(1, n_cells + 1)]
+    assert posts[0] is None or posts == [f"{a}/{b}" for a, b in order], posts
+    print("포스트 코드 대조:", "생략" if posts[0] is None else "일치(1~10번째 분수)")
+    emit_static(out_dir, "zigzag", make_draw(order, stop_diag, X, subs, left))
+    alt = (
+        f"분수를 분자 + 분모가 같은 대각선 단위로 1번째부터 {n_cells}번째까지 늘어놓고(대각선 d번째에는 분수가 d개), "
+        f"X = {X}에서 대각선 크기 {', '.join(str(d) for _, d in subs)}{eul(subs[-1][1])} 차례로 빼 "
+        f"{stop_diag}번째 대각선의 {left}번째 분수 {p}/{q}를 얻는 과정"
     )
-    head = (
-        f'<path d="M{ex:.1f} {ey:.1f} L{bx - uy * 5:.1f} {by + ux * 5:.1f} '
-        f'L{bx + uy * 5:.1f} {by - ux * 5:.1f} Z" fill="{color}"/>'
+    lines = [
+        f"![{alt}](zigzag-light.svg){{: .light }}",
+        f"![{alt}](zigzag-dark.svg){{: .dark }}",
+    ]
+    pp = post_path()
+    in_post = pp.read_text() if pp else None
+    print("alt:", alt)
+    print(
+        "포스트 이미지 줄 대조:",
+        "생략"
+        if in_post is None
+        else ("일치" if all(l in in_post for l in lines) else "아직 포스트에 없음"),
     )
-    return line + head
-
-
-def draw(c, frame, solid_bg):
-    cells, (tp, tq, td, tk) = frame["cells"], frame["target"]
-    out = header(c, f"X = {X}")
-    for d in range(1, D + 1):
-        parity = "짝수" if d % 2 == 0 else "홀수"
-        out += text(
-            center(1, d)[0],
-            TOP - 14,
-            f"d = {d} ({parity})",
-            c["blue"] if d == td else c["muted"],
-            15,
-            mono=False,
-            weight=700 if d == td else 500,
-        )
-    for order_no, (p, q, d, _) in enumerate(cells, 1):
-        cx, cy = center(p, q)
-        x, y = cx - CELL_W / 2, cy - CELL_H / 2
-        if order_no == X:
-            fill, stroke, sw = c["green_t"], c["green"], 3
-        elif d == td:
-            fill, stroke, sw = c["blue_t"], c["blue"], 2
-        else:
-            fill, stroke, sw = c["tint"], c["line"], 1.5
-        out += rect(x, y, CELL_W, CELL_H, fill, stroke, sw)
-        out += text(
-            cx,
-            cy + 3,
-            f"{p}/{q}",
-            c["green"] if order_no == X else c["text"],
-            FS_CELL,
-            weight=700 if order_no == X else 500,
-        )
-        out += text(x + 12, y + 12, order_no, c["muted"], 13)
-    for order_no in range(1, len(cells)):
-        a, b = cells[order_no - 1], cells[order_no]
-        done = order_no < X
-        out += arrow(
-            center(a[0], a[1]),
-            center(b[0], b[1]),
-            c["ink"] if done else c["dim"],
-            2.5 if done else 1.5,
-        )
-    bottom = TOP + D * CELL_H + (D - 1) * GAP
-    legend_y = bottom + ROW
-    out += legend(
-        c,
-        [
-            (c["tint"], c["line"], 1.5, "지나간 대각선"),
-            (c["blue_t"], c["blue"], 2, "X가 있는 대각선"),
-            (c["green_t"], c["green"], 3, "답"),
-        ],
-        legend_y,
-    )
-    cap1_y = legend_y + LEGEND_ROW + 6
-    cap2_y = cap1_y + 28
-    skipped = " − ".join(str(n) for n in range(1, td))
-    out += caption(
-        c, cap1_y, f"{X} − {skipped} = {tk} → {td}번째 대각선의 {tk}번째 (k = {tk})"
-    )
-    out += caption(
-        c,
-        cap2_y,
-        f"짝수 번째라 k / (d + 1 − k) = {tp} / {tq}",
-        color=c["green"],
-        weight=700,
-    )
-    return svg(CANVAS_W, cap2_y + 22, out, c, solid_bg)
-
-
-def alt_text(frame):
-    p, q, d, k = frame["target"]
-    return (
-        f"분수 표의 1~{D}번째 대각선을 지그재그로 지나는 순서를 화살표로 잇고, X = {X}에서 앞 대각선의 "
-        f"크기를 빼 {d}번째 대각선의 {k}번째 분수 {p}/{q}를 얻는 도식"
-    )
+    print("→", out_dir)
+    return lines
 
 
 if __name__ == "__main__":
-    out_dir = Path(sys.argv[1]) if len(sys.argv) > 1 else DEFAULT_OUT
-    frame = build_frame()
-    emit(out_dir, "zigzag", draw, [frame], gif=False)
-    print("alt:", alt_text(frame))
-    print("target:", frame["target"])
+    main(sys.argv[1] if len(sys.argv) > 1 else DEFAULT_OUT)

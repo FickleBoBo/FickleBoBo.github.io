@@ -7,6 +7,7 @@
 도식 하나는 `draw(c, frame, solid_bg) -> str` 함수(`svg(...)`로 감싼 SVG 문자열 반환, `solid_bg`는
 GIF용 단색 배경 여부)로 쓰고, `emit`이 라이트/다크 SVG와 (프레임이 여럿이면) GIF를 만든다.
 알고리즘 상태(프레임)는 호출하는 쪽이 코드로 계산해 넘긴다.
+정적 도식은 `emit_static`으로 라이트·다크 SVG를 낸다.
 상태가 변하는 흐름은 `emit_frames`로 프레임별 SVG를 내고 `stepper_block`의 HTML을 포스트에 넣는다(GIF 대신).
 `emit`의 GIF 출력(`save_gif`·`raster`)은 기존 도식용이다. 래스터화에 `rsvg-convert`(brew install librsvg)와 Pillow가 필요하다.
 """
@@ -259,6 +260,17 @@ def emit_frames(out_dir, name, draw, frames):
             svg_text = draw(c, f, False)
             ET.fromstring(svg_text)
             (out / f"{name}-{k}-{mode}.svg").write_text(svg_text)
+
+
+def emit_static(out_dir, name, draw):
+    """정적 도식: `{name}-light.svg`·`{name}-dark.svg`를 쓴다. draw(c) -> svg 문자열(투명 배경).
+    XML 오류면 ParseError로 멈춘다."""
+    out = Path(out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    for mode, c in THEMES.items():
+        svg_text = draw(c)
+        ET.fromstring(svg_text)
+        (out / f"{name}-{mode}.svg").write_text(svg_text)
 
 
 def stepper_block(slug, name, last, alt):

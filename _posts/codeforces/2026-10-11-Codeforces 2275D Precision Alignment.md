@@ -30,8 +30,7 @@ $a_i > b_i$이면 $c_i$를, $b_i > c_i$이면 $a_i$를 바꿀 때마다 그 값�
 
 예를 들어 $(1, 2, 3)$은 $m = 2$라 아래처럼 $b$를 두 번 내려 $a > b$를 만든 뒤 $c$를 올리며, 네 번 만에야 원래 합 6으로 돌아오므로 합을 1 올리는 데 5번이 든다.
 
-![(a, b, c) = (1, 2, 3)에서 b를 2에서 0까지 두 번 내려 a > b를 만든 뒤 c를 3에서 6까지 세 번 올려, 합이 6, 5, 4, 5, 6, 7로 바뀌며 합을 1 올리는 데 5번이 드는 과정](stuck-lab-light.gif){: .light }
-![(a, b, c) = (1, 2, 3)에서 b를 2에서 0까지 두 번 내려 a > b를 만든 뒤 c를 3에서 6까지 세 번 올려, 합이 6, 5, 4, 5, 6, 7로 바뀌며 합을 1 올리는 데 5번이 드는 과정](stuck-lab-dark.gif){: .dark }
+<div class="stepper" data-src="/assets/img/posts/codeforces-2275d/stuck-lab-{i}-{mode}.svg" data-last="5" data-alt="(a, b, c) = (1, 2, 3)에서 b를 2번 내려 a > b가 되게 한 뒤 c를 3번 올려, 합이 6, 5, 4, 5, 6, 7로 바뀌며 합을 1 올리는 데 5번이 드는 과정"><noscript>도식은 JavaScript가 켜져 있어야 보인다.</noscript></div>
 
 ---
 

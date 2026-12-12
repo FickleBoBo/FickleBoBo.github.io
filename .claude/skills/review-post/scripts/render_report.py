@@ -28,6 +28,8 @@ CATEGORIES = ("코드-설명", "제약", "표기", "맞춤법", "구조")
 GRADED = ("로직", "경미")  # 코드-설명·제약만 서브에이전트가 심각도를 고른다
 AXES = ("논증 엄밀성", "추론 명확성", "통찰 공백", "문장력")
 MIN_DUPLICATE_CHARS = 15
+MIN_RULE_CHARS = 2
+STYLE_PATH = os.path.join(_SKILLS_DIR, "_shared", "STYLE.md")
 
 
 def is_text(v):
@@ -42,7 +44,20 @@ def severity(f):
     return FIXED_SEVERITY.get(f["category"]) or f["severity"]
 
 
-def finding_error(f, ids):
+def style_text():
+    with open(STYLE_PATH, encoding="utf-8") as f:
+        return f.read()
+
+
+def rule_error(rule, style):
+    """`rule`은 `STYLE.md` 본문에 있는 표현이어야 한다(지어낸 이름으로 종이 부풀려지는 것을 막는다)."""
+    rule = rule.strip()
+    if len(rule) < MIN_RULE_CHARS or rule not in style:
+        return f"rule {rule!r}이 STYLE.md에 없음 — 위반한 규칙의 STYLE.md 표현(굵은 머리말 등)을 그대로 쓴다"
+    return None
+
+
+def finding_error(f, ids, style=""):
     if not isinstance(f, dict) or f.get("category") not in CATEGORIES:
         return f"category는 {'|'.join(CATEGORIES)} 중 하나"
     if f.get("unit") not in ids:
@@ -55,6 +70,8 @@ def finding_error(f, ids):
         return f"{f['category']}의 severity는 {'|'.join(GRADED)} 중 하나"
     if f["category"] in ("표기", "맞춤법") and not is_text(f.get("rule")):
         return "표기·맞춤법은 rule(위반한 STYLE.md 규칙 이름)이 필요"
+    if f["category"] in ("표기", "맞춤법") and style:
+        return rule_error(f["rule"], style)
     return None
 
 
@@ -115,16 +132,19 @@ def entry_errors(entry, text, units):
     errors = []
     if e := units_error(entry.get("units"), units):
         errors.append(f"units: {e}")
-    for key, check in (
-        ("findings", finding_error),
-        ("observations", observation_error),
+    style = style_text()
+    for key, check, extra in (
+        ("findings", finding_error, (style,)),
+        ("observations", observation_error, ()),
     ):
         items = entry.get(key)
         if not isinstance(items, list):
             errors.append(f"{key}가 배열이 아님")
             continue
         errors += [
-            f"{key}[{i}]: {e}" for i, x in enumerate(items) if (e := check(x, ids))
+            f"{key}[{i}]: {e}"
+            for i, x in enumerate(items)
+            if (e := check(x, ids, *extra))
         ]
     if (e := diagram_error(entry.get("diagram"), ids)) is not None:
         errors.append(f"diagram: {e}")
@@ -214,6 +234,7 @@ def render(entry, text, units, index):
     print(f"\n**예비 등급: {result}** (S는 오케스트레이터가 판단)")
     if entry.get("s_candidate"):
         print(f"S 후보: {entry['s_candidate']} — {by_id[entry['s_candidate']][1]}")
+        print("  S 검증(SKILL.md)을 거치기 전에는 등급에 반영하지 않는다.")
 
     purposeless = [no for no, role in entry["units"].items() if role == "없음"]
     if purposeless:
@@ -227,6 +248,10 @@ def render(entry, text, units, index):
                 copies.append(f"- {no} = {os.path.basename(other)} {other_no}")
     if copies:
         print("\n**다른 포스트와 같은 문장**:\n" + "\n".join(copies))
+        if entry.get("s_candidate") and any(
+            c.startswith(f"- {entry['s_candidate']} =") for c in copies
+        ):
+            print("S 후보가 다른 포스트와 같은 문장이다 — 템플릿성이라 S 불가")
 
     if entry["observations"]:
         print("\n> **심화 관찰** (등급 무관, 반영은 선택)")

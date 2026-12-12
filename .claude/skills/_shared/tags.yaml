@@ -44,7 +44,6 @@ tags:
   dijkstra: { parents: [shortest path] }
   bellman ford: { parents: [shortest path] }
   floyd warshall: { parents: [shortest path, dynamic programming] } # 다중부모
-  spfa: { parents: [shortest path] }
   "0-1 bfs": { parents: [bfs, shortest path] } # 다중부모
   mst: { parents: [graph] }
   kruskal: { parents: [mst] }
@@ -96,7 +95,7 @@ tags:
   math: { parents: [] }
   number theory: { parents: [math] }
   euclidean algorithm: { parents: [number theory] }
-  extended euclidean: { parents: [number theory] }
+  extended euclidean: { parents: [euclidean algorithm] }
   sieve of eratosthenes: { parents: [number theory] }
   prime factorization: { parents: [number theory] }
   "pollard's rho": { parents: [prime factorization] }

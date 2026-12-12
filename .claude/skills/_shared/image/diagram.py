@@ -1,9 +1,14 @@
-"""PS 포스트 도식용 공용 모듈(스타일 정본은 IMAGE_STYLE.md).
+"""블로그 도식용 공용 모듈(가이드 정본은 IMAGE_STYLE.md).
+
+새 도식은 파일 아래쪽 `새 도식의 기본 어휘` 구간(`mark`·`state_legend`·`NUM_*`·`W_*`)과 `judge`/`ok`/`no` 토큰을 쓴다.
+옛 상수·토큰·헬퍼(`CELL_*`·`FS_CELL`·`legend`·`cell_xy`·`blue`·`orange` 등)는 기존 PS 도식 스크립트가
+새 규격으로 옮겨질 때까지만 남겨 두고, 모두 옮긴 뒤 지운다.
 
 도식 하나는 `draw(c, frame, solid_bg) -> str` 함수(`svg(...)`로 감싼 SVG 문자열 반환, `solid_bg`는
 GIF용 단색 배경 여부)로 쓰고, `emit`이 라이트/다크 SVG와 (프레임이 여럿이면) GIF를 만든다.
 알고리즘 상태(프레임)는 호출하는 쪽이 코드로 계산해 넘긴다.
-GIF 래스터화에 `rsvg-convert`(brew install librsvg)와 Pillow가 필요하다.
+상태가 변하는 흐름은 `emit_frames`로 프레임별 SVG를 내고 `stepper_block`의 HTML을 포스트에 넣는다(GIF 대신).
+`emit`의 GIF 출력(`save_gif`·`raster`)은 기존 도식용이다. 래스터화에 `rsvg-convert`(brew install librsvg)와 Pillow가 필요하다.
 """
 
 import io
@@ -18,7 +23,7 @@ THEMES = {
         bg="#ffffff",
         cell="#f3f5f7",
         line="#9aa5b1",
-        dim="#c5cbd3",
+        dim="#9ba5b1",
         text="#1f2933",
         muted="#7b8794",
         ink="#1f2933",
@@ -36,12 +41,19 @@ THEMES = {
         purple_t="#f2dcec",
         yellow="#8f7500",
         yellow_t="#f5edbd",
+        # 상태 신호 색(원색): 판단 중=judge, 통과·확정=ok, 걸러짐·제외=no (IMAGE_STYLE.md `고정`)
+        judge="#0b5cff",
+        judge_t="#dbe6ff",
+        ok="#008a43",
+        ok_t="#d0f3de",
+        no="#e01f1f",
+        no_t="#ffdada",
     ),
     "dark": dict(
         bg="#1b1b1e",
         cell="#272a30",
         line="#5a6270",
-        dim="#454c57",
+        dim="#5c6573",
         text="#e4e7eb",
         muted="#8b95a3",
         ink="#e4e7eb",
@@ -59,12 +71,20 @@ THEMES = {
         purple_t="#44243b",
         yellow="#f0e442",
         yellow_t="#4a4410",
+        judge="#4d8dff",
+        judge_t="#1b2f5e",
+        ok="#2ee27c",
+        ok_t="#134a2c",
+        no="#ff5555",
+        no_t="#5a2020",
     ),
 }
+# 글꼴은 Pretendard 하나로 통일한다(SIL OFL, 한글·영문 모두). 숫자·식도 같은 글꼴이라 MONO는 SANS와 같다
+# (`text(..., mono=True)`는 호환용). 렌더하는 기기에 Pretendard가 설치돼 있어야 한다(brew install --cask font-pretendard).
 SANS = "Pretendard, 'Apple SD Gothic Neo', 'Noto Sans KR', system-ui, sans-serif"
-MONO = "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
+MONO = SANS
 
-# ── 모든 도식이 같이 쓰는 틀(숫자의 정본, 설명은 IMAGE_STYLE.md `형태`·`형식`) ──
+# ── 옛 틀: 기존 도식 스크립트용(새 도식의 틀은 IMAGE_STYLE.md `고정`) ──
 CANVAS_W = 560  # 캔버스 폭
 MARGIN = 16  # 제목·단계·범례·캡션의 왼쪽 시작 x
 HEADER_H = 68  # 제목(y 24)·단계(y 46) 아래, 그림이 시작하는 y
@@ -169,6 +189,93 @@ def cell_xy(i, j, cols):
 def grid_bottom(rows):
     """격자 rows줄의 아래 끝 y."""
     return HEADER_H + rows * CELL_H + (rows - 1) * GAP
+
+
+# ── 새 도식의 기본 어휘: 상태를 신호 색으로 보이는 헬퍼(가이드는 IMAGE_STYLE.md `자유`) ──
+FS_LABEL = 13  # 범례·단계·보조 라벨
+NUM_L, NUM_S = 24, 19  # 격자 숫자 크기: 칸이 넉넉한 큰 격자, 열이 많은 촘촘한 격자
+W_REG, W_EMP = 500, 700  # 글자 굵기는 두 단계뿐: 보통, 지금 일어나는 일(강조)
+# 상태 → (칸 표현). 여섯 상태가 전부이고 도식마다 새 상태를 만들지 않는다.
+STATES = ("now", "ok", "target", "hit", "done", "idle")
+
+
+def mark(c, x, y, v, state, size=NUM_S):
+    """숫자 v를 (x, y) 가운데에 상태에 맞게 그린다.
+    now=지금 보는 대상(꽉 찬 파랑 원), ok=통과·확정(옅은 초록 원), target=걸러질 후보(옅은 빨강 원),
+    hit=방금 걸러진 것(빨강 취소선), done=이미 끝난 것(회색), idle=아직 안 본 것(기본)."""
+    r = round(size * 0.9)
+    if state == "now":
+        return circle(x, y, r, c["judge"], c["judge"], 0) + text(
+            x, y, v, c["on_color"], size, weight=W_EMP
+        )
+    if state == "ok":
+        return circle(x, y, r, c["ok_t"], c["ok_t"], 0) + text(
+            x, y, v, c["ok"], size, weight=W_EMP
+        )
+    if state == "target":
+        return circle(x, y, r, c["no_t"], c["no_t"], 0) + text(
+            x, y, v, c["no"], size, weight=W_EMP
+        )
+    if state == "hit":
+        w = 0.29 * size * len(str(v)) + 2
+        return text(x, y, v, c["no"], size, weight=W_EMP) + line(
+            x - w, y, x + w, y, c["no"], 2
+        )
+    if state == "done":
+        return text(x, y, v, c["dim"], size, weight=W_REG)
+    return text(x, y, v, c["text"], size, weight=W_REG)
+
+
+def state_legend(c, y, items):
+    """상태 범례 한 줄. items=[(state, 라벨)]. 샘플은 같은 상태 표현을 작게 그린 것이다.
+    글자 수로 폭을 어림하므로 한 줄에 5~6개까지 들어간다."""
+    out, x = "", MARGIN
+    for state, label in items:
+        cx = x + 11
+        if state == "now":
+            out += circle(cx, y, 11, c["judge"], c["judge"], 0)
+        elif state == "ok":
+            out += circle(cx, y, 11, c["ok_t"], c["ok_t"], 0) + circle(
+                cx, y, 3.5, c["ok"], c["ok"], 0
+            )
+        elif state == "target":
+            out += circle(cx, y, 11, c["no_t"], c["no_t"], 0) + circle(
+                cx, y, 3.5, c["no"], c["no"], 0
+            )
+        else:
+            out += mark(c, cx, y, 12, state, FS_LABEL)
+        out += text(x + 28, y, label, c["text"], FS_LABEL, anchor="start", mono=False)
+        x += 28 + 11.5 * len(label.replace(" ", "")) + 4 * label.count(" ") + 14
+    return out
+
+
+def emit_frames(out_dir, name, draw, frames):
+    """프레임마다 `{name}-{k}-{light|dark}.svg`를 쓴다(k는 0부터). 포스트의 이전·다음 버튼 도식(`stepper_block`)이 읽는다.
+    정적 SVG와 같이 투명 배경이고, XML 오류면 ParseError로 멈춘다."""
+    out = Path(out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    for mode, c in THEMES.items():
+        for k, f in enumerate(frames):
+            svg_text = draw(c, f, False)
+            ET.fromstring(svg_text)
+            (out / f"{name}-{k}-{mode}.svg").write_text(svg_text)
+
+
+def stepper_block(slug, name, last, alt):
+    """포스트 본문에 붙이는 이전·다음 버튼 도식 HTML(`stepper.html` 템플릿).
+    last는 마지막 프레임 번호(프레임 수 - 1), alt는 라이트·다크 공통 설명이다. 줄 사이에 빈 줄이 없어야
+    kramdown이 HTML 블록으로 그대로 둔다."""
+    tpl = (
+        (Path(__file__).with_name("stepper.html"))
+        .read_text(encoding="utf-8")
+        .rstrip("\n")
+    )
+    src = f"/assets/img/posts/{slug}/{name}-{{i}}-{{mode}}.svg"
+    return (
+        tpl.replace("__SRC__", src)
+        .replace("__LAST__", str(last))
+        .replace("__ALT__", alt.replace('"', "&quot;"))
+    )
 
 
 def raster(svg_text, scale=2.5):

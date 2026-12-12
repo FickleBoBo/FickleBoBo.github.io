@@ -25,7 +25,7 @@ MULTI_HEADING_RE = re.compile(rf"^### 풀이 (\d+): (\S.*?){_LANGS}$")
 # ps 스캐폴드 직후(이름 전)
 SCAFFOLD_HEADING_RE = re.compile(rf"^### 풀이 (\d+){_LANGS}$")
 
-# 이미지 `![alt](src){: .light }` (IMAGE_STYLE.md "다크 모드")
+# 이미지 `![alt](src){: .light }` (IMAGE_STYLE.md "형식")
 IMAGE_RE = re.compile(
     r"!\[(?P<alt>[^\]]*)\]\((?P<src>[^)\s]+)\)(?:\{:(?P<attr>[^}]*)\})?"
 )
@@ -209,7 +209,7 @@ def layout_issues(layout, title_langs):
 
 def image_issues(fm, body):
     """본문 이미지: 파일이 `media_subpath` 아래에 있는지, 클래스(`.light`·`.dark`)가 파일명 접미사와
-    맞는지, 라이트·다크 쌍이 같은 alt로 모두 있는지(IMAGE_STYLE.md). 외부 URL은 보지 않는다."""
+    맞는지, 라이트·다크 쌍이 같은 alt로 모두 있는지(IMAGE_STYLE.md "형식"). 외부 URL은 보지 않는다."""
     kinds, _ = classify_fences([line for _, line in body])
     media = yaml_scalar_value(fm, "media_subpath") or ""
     issues = []

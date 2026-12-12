@@ -49,6 +49,10 @@ Chirpy 테마 Jekyll 블로그. PS 문제풀이 포스트를 `.claude/skills/`�
 - 저지는 위 4개가 전부이고 언어는 3개를 넘기지 않는다.
 - 버전: Java 21, C++23(Programmers는 C++20, 정본은 `PS/CONVENTIONS.md`), Python은 미정. 코드 설명을 검증할 때는 저지별 버전으로 컴파일·실행한다.
 
+### 개념 글 (별도 장르)
+
+`DSA` 카테고리의 독립 장르로 PS 파이프라인 밖이다. `write-concept` 스킬로 `_drafts/dsa/`에 쓰고, 기준 정본은 `_shared/CONCEPT.md`다. PS 전용 스킬(`ps`·`review-*`·`tag`·`publish`)은 개념 글에 쓰지 않고, 발행은 사용자가 이해를 확인한 뒤 `write-concept`의 절차대로 한다. 린터는 `categories: [DSA]`인 글에 개념 글 규칙을 적용한다.
+
 ### 대회 후기 (별도 장르)
 
 `Contest` 카테고리의 독립 장르로 PS 파이프라인 밖이다. 스캐폴드와 발행은 `contest` 스킬로만 하고 서술·라이브 코드·총평은 사람이 채운다(`contest/SKILL.md`). 다른 스킬은 `contest/`를 건드리지 않는다.
@@ -72,6 +76,7 @@ Chirpy 테마 Jekyll 블로그. PS 문제풀이 포스트를 `.claude/skills/`�
 | ------------------ | ----------------------------------------------------------- | -------------------------------------------------------------- |
 | `publish` 산출물   | `feat: [Platform] #번호 - 제목 [langs]`                     | `Co-Authored-By: Claude <noreply@anthropic.com>`               |
 | 발행 포스트 손수정 | `fix: [Platform] #번호 - <한 일>` (제목 생략)               | `Co-Authored-By: Claude {현재 모델명} <noreply@anthropic.com>` |
+| 개념 글 발행       | `feat: [DSA] {글 제목에서 접두를 뺀 이름}`                  | `Co-Authored-By: Claude {현재 모델명} <noreply@anthropic.com>` |
 | 대회 후기 발행     | `feat: [Contest] {CF API 대회명} 후기`                      | `Co-Authored-By: Claude <noreply@anthropic.com>`               |
 | 대회 후기 손수정   | `fix: [Contest] {CF API 대회명} - <한 일>`                  | `Co-Authored-By: Claude {현재 모델명} <noreply@anthropic.com>` |
 | 스킬 정의 변경     | `<type>: [Claude Skill] {스킬명} - <요약>` (`_shared` 포함) | 〃                                                             |

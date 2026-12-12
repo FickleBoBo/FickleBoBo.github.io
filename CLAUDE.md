@@ -31,7 +31,7 @@ Chirpy 테마 Jekyll 블로그. PS 문제풀이 포스트를 `.claude/skills/`�
 - 제목 언어 브라켓은 `[Java][C++][Python]` 순서. `date`는 풀이한 날짜(PS 레포와 쌍), slug는 `{platform}-{번호}`(`baekjoon-13034`)로 permalink를 유지한다.
 - 대상은 블로그 개설일(2026-08-17) 이후 PS 레포의 풀이 전부다. 새 포스트마다 `review-code`·`review-post`를 전수 실행한다.
 - 코드 블록에 Chirpy `{: file }` 라벨을 쓰지 않는다(헤더가 언어명으로 자동 생성된다).
-- 이미지는 Claude가 만든다(정적 SVG, 동작은 GIF, 라이트·다크 두 벌). 정본은 `_shared/image/IMAGE_STYLE.md`이고, 알고리즘 상태 도식은 코드로 실제 값을 계산해 생성한 뒤 생성 스크립트(`make_diagrams.py`)를 결과물과 같은 `assets/img/posts/{slug}/`에 둔다.
+- 이미지는 Claude가 만든다(정적 SVG, 동작은 단계 넘기기 도식(프레임별 SVG + 이전·재생·다음 버튼), 라이트·다크 두 벌). 정본은 `_shared/image/IMAGE_STYLE.md`이고, 알고리즘 상태 도식은 코드로 실제 값을 계산해 생성한 뒤 생성 스크립트(`make_diagrams.py`)를 결과물과 같은 `assets/img/posts/{slug}/`에 둔다.
 - **리부트 이전 포스트(`_backup/`)는 소급 수정하지 않고** 스킬 스캔 대상도 아니다.
 
 ### 풀이 언어 정책

@@ -21,7 +21,7 @@ Chirpy 테마 Jekyll 블로그. PS 문제풀이 포스트를 `.claude/skills/`�
 
 - 아이디어·접근 이름·블록 설명은 `write-post`로 쓰거나 사용자가 직접 쓴다. `review-post`는 평가만 하고 쓰지 않으며, `tag`는 아이디어가 작성된 뒤에 돌린다.
 - PS 코드를 고치면 그때마다 `sync`로 포스트에 반영한다(안 하면 `publish`가 막는다). `publish`는 포스트 하나씩 돌린다.
-- `review-code`·`review-post`는 읽기 전용 서브에이전트(`.claude/agents/`)를 쓴다. 에이전트 정의는 세션 시작 때 로드되므로 바꾸면 세션을 다시 시작해야 한다.
+- `review-code`·`review-post`는 읽기 전용 서브에이전트(`.claude/agents/`)를 쓴다(`review-code`는 원문만 보고 정석 풀이를 도출하는 `intent-solver`가 먼저 돈다). 에이전트 정의는 세션 시작 때 로드되므로 바꾸면 세션을 다시 시작해야 한다.
 - 프로즈·표기 정본은 `.claude/skills/_shared/STYLE.md`, 태그 정본은 `_shared/tags.yaml`과 `tag/RULES.md`다. 같은 규칙을 둘 이상의 문서에 옮겨 적지 않는다.
 
 ## 포스트 규약

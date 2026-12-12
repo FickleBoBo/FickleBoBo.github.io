@@ -20,11 +20,9 @@ math: true
 
 지나온 값을 저장해야 반복을 알 수 있는 것은 아니다. 다음 값이 현재 값 하나로 정해지는 수열이므로 플로이드 사이클 탐지(토끼와 거북이 알고리즘)처럼 한 칸씩 가는 값(`slow`)과 한 칸 앞에서 출발해 두 칸씩 가는 값(`fast`)을 함께 보내면 둘은 결국 같은 값에서 만난다. 둘 다 사이클에 들어선 뒤에는 `fast`에서 진행 방향으로 `slow`까지 가는 거리가 한 번 진행할 때마다 1씩 줄어 결국 0이 되기 때문이다. 1은 자기 자신으로 돌아오므로 행복한 수에서는 둘이 1에서 만나고, 행복하지 않은 수의 사이클에는 1이 없어 만난 값이 1이 아니다. 그러므로 만난 값이 1인지만 확인하면 된다. 이 방법은 지나온 값을 모아 둘 필요가 없다.
 
-![n = 19에서 slow와 fast가 4번째 반복에 1에서 만나는 과정](floyd-happy-light.gif){: .light }
-![n = 19에서 slow와 fast가 4번째 반복에 1에서 만나는 과정](floyd-happy-dark.gif){: .dark }
+<div class="stepper" data-src="/assets/img/posts/leetcode-202/floyd-happy-{i}-{mode}.svg" data-last="4" data-alt="n = 19에서 수열 19, 82, 68, 100, 1(1은 자기 자신으로 돌아온다)을 따라 slow와 fast가 4번째 반복에 1에서 만나 행복한 수로 확인되는 과정"><noscript>도식은 JavaScript가 켜져 있어야 보인다.</noscript></div>
 
-![n = 2에서 slow와 fast가 7번째 반복에 사이클 안의 42에서 만나는 과정](floyd-unhappy-light.gif){: .light }
-![n = 2에서 slow와 fast가 7번째 반복에 사이클 안의 42에서 만나는 과정](floyd-unhappy-dark.gif){: .dark }
+<div class="stepper" data-src="/assets/img/posts/leetcode-202/floyd-unhappy-{i}-{mode}.svg" data-last="7" data-alt="n = 2에서 시작해 사이클(4, 16, 37, 58, 89, 145, 42, 20)에 들어가고, slow와 fast가 7번째 반복에 42에서 만나 1이 아니라 불행한 수로 확인되며, 사이클 안의 fast에서 slow까지 거리가 6에서 0까지 한 번에 1씩 줄어드는 과정"><noscript>도식은 JavaScript가 켜져 있어야 보인다.</noscript></div>
 
 ---
 

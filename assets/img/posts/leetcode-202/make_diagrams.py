@@ -1,21 +1,30 @@
-"""LeetCode #202 Happy Number 포스트의 플로이드 사이클 탐지 도식(GIF 4개)을 다시 만든다.
+"""LeetCode #202 Happy Number 포스트 1절(플로이드 사이클 탐지)의 진행 도식(프레임별 SVG)을 만든다.
 
-같은 폴더(`assets/img/posts/leetcode-202/`)의 도식을 만든다:
-  floyd-happy-{light,dark}.gif    n = 19(지문 예제 1): slow와 fast가 4번째 반복에 1에서 만난다.
-  floyd-unhappy-{light,dark}.gif  n = 2(지문 예제 2): 7번째 반복에 사이클 안의 42에서 만난다.
+같은 폴더(`assets/img/posts/leetcode-202/`)에 만든다:
+  floyd-happy-{0..4}-{light,dark}.svg     n = 19(예제 1): slow와 fast가 1에서 만나는 네 번의 반복
+  floyd-unhappy-{0..7}-{light,dark}.svg   n = 2(예제 2): slow와 fast가 사이클 안의 42에서 만나는 일곱 번의 반복
+  포스트 1절의 이전·다음 버튼 도식 둘이 읽는다(GIF는 쓰지 않는다).
 
-값은 손으로 적지 않고 풀이와 같은 step·Floyd 로직을 실행해 얻는다. 풀이 코드(`slow = n,
-fast = step(n)`)와 같게 fast를 한 칸 앞서 출발시킨다. 색은 IMAGE_STYLE.md 역할표대로
-slow=blue, fast=red, 만남=green.
+입력 선택 이유: 지문의 두 예제다. n = 19는 1에서 만나는 가장 짧은 경우(사이클이 1 하나)이고, n = 2는 꼬리 하나(2)에
+  여덟 칸 사이클이 붙은 모양이라 "사이클 안에서 fast가 slow를 따라잡는다"는 글의 근거가 그대로 보인다.
+구성: 값 → step(값) 화살표로 수열을 그리고(사이클이면 되돌아오는 화살표), slow·fast 포인터를 노드 곁에 붙인다.
+  한 프레임은 코드의 while 한 번(slow 한 칸, fast 두 칸)이다. 불행한 수의 사이클 가운데에는 fast에서 slow까지의
+  사이클 거리를 크게 써서, 둘 다 사이클에 든 뒤 한 번마다 1씩 줄어 0이 된다는 글의 근거를 보인다.
+색: 구조(노드 윤곽·화살표)는 검정(본문색)이다. slow=파랑 실선 윤곽, fast=주황 실선 윤곽(둘이 한 노드에 있으면 fast가 바깥
+  겹윤곽)이고 글자(slow·fast)도 같은 색이라 색만으로 가르지 않는다. ok(초록)=1에서 만남(행복한 수), no(빨강)=1이 아닌 값에서 만남(불행한 수).
+
+값은 손으로 적지 않고 포스트 코드와 같은 순서(slow = n, fast = step(n), 한 번마다 slow 한 칸·fast 두 칸)로 실행해 얻는다.
+포스트의 Python 풀이 2를 실제로 돌린 결과(19는 True, 2는 False)와 대조하고, 사이클 거리가 한 번에 정확히 1씩 줄어
+0이 되는지 assert한다.
 
 사용법:
     python3 make_diagrams.py [출력 디렉토리]   # 기본: 이 스크립트가 있는 폴더
 
-크기·글자·제목/단계/캡션 위치·전환 속도는 `diagram.py` 공용 틀(IMAGE_STYLE.md)을 따른다. 본문은 GIF만 쓰므로
-`emit(..., static=False)`로 SVG는 만들지 않는다. diagram.py를 바꾸면 결과가 달라지니 다시 만든 GIF는 눈으로 확인한 뒤 커밋한다.
+diagram.py(팔레트·헬퍼)를 바꾸면 결과가 달라진다. 다시 만들었다면 SVG를 눈으로 확인한 뒤 커밋한다.
 """
 
 import math
+import re
 import sys
 from pathlib import Path
 
@@ -23,180 +32,326 @@ HERE = Path(__file__).resolve()
 REPO = HERE.parents[4]  # assets/img/posts/{slug}/ 기준 레포 루트
 sys.path.insert(0, str(REPO / ".claude" / "skills" / "_shared" / "image"))  # diagram.py
 
-from diagram import CANVAS_W, caption, circle, emit, header, line, svg, text
+from diagram import (
+    CANVAS_W,
+    HEADER_H,
+    W_EMP,
+    caption,
+    circle,
+    emit_frames,
+    header,
+    line,
+    stepper_block,
+    svg,
+    text,
+)
 
 DEFAULT_OUT = HERE.parent
-R_NODE = 24
+SLUG = "leetcode-202"
+NR = 26  # 노드 반지름
+NUM = 22  # 노드 숫자 크기
+TAG_GAP, TAG_STEP = 42, 18  # 노드 중심에서 첫 포인터 글자까지, 포인터 글자 사이 간격
 
 
 def step(x):
     return sum(int(d) ** 2 for d in str(x))
 
 
-def floyd_frames(n):
-    """풀이 코드와 같은 진행: slow = n, fast = step(n)에서 시작해 만날 때까지 (slow, fast)를 모은다."""
-    s, f = n, step(n)
-    frames = [(s, f)]
-    while s != f:
-        s, f = step(s), step(step(f))
-        frames.append((s, f))
-    return frames
+def chain(n):
+    """n에서 시작해 값이 처음 되풀이될 때까지의 수열과, 되풀이된 값이 수열에서 처음 나온 위치."""
+    seq, seen = [n], {n: 0}
+    while step(seq[-1]) not in seen:
+        seen[step(seq[-1])] = len(seq)
+        seq.append(step(seq[-1]))
+    return seq, seen[step(seq[-1])]
 
 
-def head(ex, ey, ux, uy, color, size=9):
-    bx, by = ex - ux * size, ey - uy * size
-    nx, ny = -uy, ux
+def run(n):
+    """포스트 코드와 같은 순서의 (slow, fast) 기록. 첫 원소가 시작, 마지막이 만난 순간."""
+    slow, fast = n, step(n)
+    hist = [(slow, fast)]
+    while slow != fast:
+        slow = step(slow)
+        fast = step(step(fast))
+        hist.append((slow, fast))
+    return hist
+
+
+def arrow(c, p, q, color, sw=2):
+    """p에서 q로 가는 화살표. 양 끝은 노드 반지름만큼 줄인다."""
+    dx, dy = q[0] - p[0], q[1] - p[1]
+    d = math.hypot(dx, dy)
+    ux, uy = dx / d, dy / d
+    x1, y1 = p[0] + ux * (NR + 2), p[1] + uy * (NR + 2)
+    x2, y2 = q[0] - ux * (NR + 3), q[1] - uy * (NR + 3)
+    head = (
+        f'<path d="M{x2:.1f} {y2:.1f} l{-ux * 11 - uy * 6:.1f} {-uy * 11 + ux * 6:.1f} '
+        f'l{uy * 12:.1f} {-ux * 12:.1f} z" fill="{color}"/>'
+    )
+    return line(x1, y1, x2 - ux * 6, y2 - uy * 6, color, sw) + head
+
+
+def self_loop(c, p, color, sw=2):
+    """노드 위쪽에서 돌아 같은 노드로 들어오는 화살표(자기 자신으로 돌아오는 값)."""
+    x, y = p
+    top = y - NR
     return (
-        f'<path d="M{ex:.1f} {ey:.1f} L{bx + nx * size * 0.5:.1f} {by + ny * size * 0.5:.1f} '
-        f'L{bx - nx * size * 0.5:.1f} {by - ny * size * 0.5:.1f} z" fill="{color}"/>'
+        f'<path d="M{x - 9} {top - 1} C{x - 34} {top - 46} {x + 34} {top - 46} {x + 9} {top - 5}" '
+        f'fill="none" stroke="{color}" stroke-width="{sw}" stroke-linecap="round"/>'
+        f'<path d="M{x + 9} {top - 1} l-2.5 -9 l-7.5 6 z" fill="{color}"/>'
     )
 
 
-def arrow(p, q, color, sw=1.5, r=R_NODE):
-    (x1, y1), (x2, y2) = p, q
-    d = math.hypot(x2 - x1, y2 - y1)
-    ux, uy = (x2 - x1) / d, (y2 - y1) / d
-    sx, sy = x1 + ux * (r + 2), y1 + uy * (r + 2)
-    ex, ey = x2 - ux * (r + 4), y2 - uy * (r + 4)
-    return line(sx, sy, ex, ey, color, sw) + head(ex, ey, ux, uy, color)
+def ring(x, y, r, color, sw, dash=None):
+    d = f' stroke-dasharray="{dash}"' if dash else ""
+    return f'<circle cx="{x}" cy="{y}" r="{r}" fill="none" stroke="{color}" stroke-width="{sw}"{d}/>'
 
 
-def node(c, pos, val, role):
-    x, y = pos
-    if role == "meet":
-        fill, stroke, sw = c["green_t"], c["green"], 3
-    elif role == "slow":
-        fill, stroke, sw = c["blue_t"], c["blue"], 3
-    elif role == "fast":
-        fill, stroke, sw = c["red_t"], c["red"], 3
+def node(c, p, v, slow_here, fast_here, result=None):
+    """값 v를 담은 노드. slow는 파랑 실선 윤곽, fast는 주황 실선 윤곽(한 노드에 둘이면 fast가 바깥 겹윤곽).
+    만난 노드(result="ok"/"no")는 결과 색으로 채우고 바깥 겹윤곽은 없다(두 포인터는 노드 아래 글자로 구분)."""
+    x, y = p
+    any_ptr = slow_here or fast_here
+    if result:
+        out = circle(x, y, NR, c[result + "_t"], c[result], 2.5)
+        return out + text(x, y, v, c[result], NUM, weight=W_EMP)
+    if slow_here:
+        out = ring(x, y, NR, c["judge"], 3)
+        if fast_here:
+            out += ring(x, y, NR + 6, c["orange"], 3)
+    elif fast_here:
+        out = ring(x, y, NR, c["orange"], 3)
     else:
-        fill, stroke, sw = c["cell"], c["ink"], 2.5
-    return circle(x, y, R_NODE, fill, stroke, sw) + text(
-        x, y, val, c["text"], 15, weight=600
-    )
+        out = ring(x, y, NR, c["text"], 1.5)
+    return out + text(x, y, v, c["text"], NUM, weight=W_EMP if any_ptr else 500)
 
 
-def tag(c, pos, direction, label, color):
-    x, y = pos
-    dx, dy = direction
-    dist = R_NODE + 14 + 22 * abs(dx)
-    return text(x + dx * dist, y + dy * dist, label, color, 14, weight=700)
+def tags(c, p, direction, names):
+    """노드 곁 포인터 글자. 같은 노드에 둘이면 바깥쪽으로 쌓는다(fast를 안쪽에, slow를 바깥쪽에)."""
+    out = ""
+    ux, uy = direction
+    n = math.hypot(ux, uy)
+    ux, uy = ux / n, uy / n
+    for i, name in enumerate(names):
+        d = TAG_GAP + i * TAG_STEP
+        col = c["judge"] if name == "slow" else c["orange"]
+        out += text(
+            p[0] + ux * d, p[1] + uy * d, name, col, 13, mono=False, weight=W_EMP
+        )
+    return out
 
 
-def make_draw(seq, positions, outward, edges, loops, n, total, verdict):
-    W, H = positions["_size"]
+def ptr_names(slow_here, fast_here):
+    """같은 노드에 둘이 있어도 같은 순서로 쌓는다: 안쪽 fast, 바깥쪽 slow."""
+    return [n for n, here in (("fast", fast_here), ("slow", slow_here)) if here]
 
-    def draw(c, frame, solid_bg):
-        k, (s, f) = frame
-        body = ""
-        for a, b in edges:
-            body += arrow(positions[a], positions[b], c["line"])
-        for v in loops:  # 1의 자기 반복 화살표
-            x, y = positions[v]
-            sx, sy = x - 10, y - 23
-            ex, ey = x + 8, y - 27
-            body += (
-                f'<path d="M{sx} {sy} C{x - 34} {y - 74} {x + 34} {y - 74} {ex} {ey}" fill="none" '
-                f'stroke="{c["line"]}" stroke-width="1.5" stroke-linecap="round"/>'
-            )
-            ux, uy = ex - (x + 34), ey - (y - 74)
-            d = math.hypot(ux, uy)
-            body += head(ex, ey + 1, ux / d, uy / d, c["line"])
-        meet = s == f
-        for v in seq:
-            role = (
-                "meet"
-                if (meet and v == s)
-                else ("slow" if v == s else ("fast" if v == f else ""))
-            )
-            body += node(c, positions[v], v, role)
-        if meet:
-            body += tag(c, positions[s], outward[s], "slow = fast", c["green"])
-        else:
-            body += tag(c, positions[s], outward[s], "slow", c["blue"])
-            body += tag(c, positions[f], outward[f], "fast", c["red"])
-        body += header(c, f"n = {n}", k, total)
-        if k == 0:
-            body += caption(c, H - 22, "시작: slow는 n, fast는 step(n)에서 출발한다")
-        elif meet:
-            body += caption(
-                c, H - 22, f"{k}번째 반복에 만난다. {verdict}", c["green"], 700
-            )
-        else:
-            body += caption(
-                c, H - 22, f"{k}번째 반복: slow는 한 칸, fast는 두 칸 이동한다"
-            )
-        return svg(W, H, body, c, solid_bg)
+
+# ── 예제 1: n = 19 (행복한 수), 가로 사슬 ──
+def layout_happy(seq):
+    xs = [64 + k * 108 for k in range(len(seq))]
+    return [(x, 170) for x in xs]
+
+
+def make_draw_happy(seq, hist):
+    pos = layout_happy(seq)
+    last = len(hist) - 1
+
+    def draw(c, f, solid_bg):
+        k = f["step"]
+        s, fa = hist[k]
+        body = header(c, "n = 19", k, last)
+        for i in range(len(seq) - 1):
+            body += arrow(c, pos[i], pos[i + 1], c["text"])
+        body += self_loop(c, pos[-1], c["text"])
+        for i, v in enumerate(seq):
+            sh, fh = (v == s), (v == fa)
+            result = "ok" if (k == last and v == s) else None
+            body += node(c, pos[i], v, sh, fh, result)
+            body += tags(c, pos[i], (0, 1), ptr_names(sh, fh))
+        body += caption(
+            c,
+            272,
+            f["caption"],
+            c["ok"] if k == last else None,
+            700 if k == last else 500,
+        )
+        return svg(CANVAS_W, 296, body, c, solid_bg)
 
     return draw
 
 
-def build_unhappy(n=2):
-    """꼬리 하나(2) + 8칸 사이클. 사이클은 고리 모양으로 배치한다."""
-    frames = floyd_frames(n)
-    seen, x = [], n
-    while x not in seen:
-        seen.append(x)
-        x = step(x)
-    tail, ring = seen[: seen.index(x)], seen[seen.index(x) :]
-    assert tail == [2] and len(ring) == 8, (tail, ring)
-    W, H = CANVAS_W, 400
-    cx, cy, R = 375, 205, 112
-    pos, out = {"_size": (W, H)}, {}
-    for i, v in enumerate(ring):
-        th = math.pi + i * math.pi / 4  # 왼쪽에서 시작해 시계 방향
-        pos[v] = (cx + R * math.cos(th), cy + R * math.sin(th))
-        out[v] = (math.cos(th), math.sin(th))
-    out[ring[0]] = (-0.7, -0.7)  # 꼬리 간선과 라벨이 겹치지 않게
-    pos[tail[0]] = (cx - R - 175, cy)
-    out[tail[0]] = (0, 1)
-    edges = [(tail[0], ring[0])] + [(ring[i], ring[(i + 1) % 8]) for i in range(8)]
-    meet = frames[-1][0]
-    assert step(n) == 4 and meet != 1
-    draw = make_draw(
-        tail + ring,
-        pos,
-        out,
-        edges,
-        [],
-        n,
-        len(frames) - 1,
-        f"만난 값 {meet} ≠ 1: 행복하지 않음",
-    )
-    return draw, list(enumerate(frames))
+# ── 예제 2: n = 2 (불행한 수), 꼬리 하나와 사이클 ──
+RING_C, RING_R = (350, 238), 108
 
 
-def build_happy(n=19):
-    """꼬리 4개를 한 줄로, 마지막 1에 자기 반복 화살표."""
-    frames = floyd_frames(n)
-    seq, x = [], n
-    while x not in seq:
-        seq.append(x)
-        x = step(x)
-    assert seq[-1] == 1 and x == 1
-    W, H = CANVAS_W, 224
-    pos, out = {"_size": (W, H)}, {}
-    for i, v in enumerate(seq):
-        pos[v] = (42 + i * 110, 125)
-        out[v] = (0, 1)
-    edges = [(seq[i], seq[i + 1]) for i in range(len(seq) - 1)]
-    assert frames[-1][0] == 1
-    draw = make_draw(
-        seq, pos, out, edges, [1], n, len(frames) - 1, "만난 값 1: 행복한 수"
+def layout_unhappy(seq, start):
+    """꼬리(사이클 밖 앞부분)는 왼쪽 한 줄, 사이클은 시계 방향 원. 사이클의 첫 노드는 9시 방향."""
+    cyc = seq[start:]
+    pos = {}
+    tails = seq[:start]
+    for i, v in enumerate(tails):
+        pos[v] = (RING_C[0] - RING_R - 150 + i * 0, RING_C[1])
+    outs = {v: (0, -1) for v in tails}
+    for i, v in enumerate(cyc):
+        th = math.pi + i * 2 * math.pi / len(cyc)
+        pos[v] = (RING_C[0] + RING_R * math.cos(th), RING_C[1] + RING_R * math.sin(th))
+        outs[v] = (math.cos(th), math.sin(th))
+    outs[cyc[0]] = (-0.8, 0.6)  # 꼬리에서 들어오는 화살표를 피해 왼쪽 아래로
+    return pos, outs, cyc
+
+
+def make_draw_unhappy(seq, start, hist):
+    pos, outs, cyc = layout_unhappy(seq, start)
+    last = len(hist) - 1
+    L = len(cyc)
+
+    def dist(s, fa):
+        """fast에서 진행 방향으로 slow까지의 사이클 거리. 둘 중 하나라도 사이클 밖이면 None."""
+        if s not in cyc or fa not in cyc:
+            return None
+        return (cyc.index(s) - cyc.index(fa)) % L
+
+    def draw(c, f, solid_bg):
+        k = f["step"]
+        s, fa = hist[k]
+        body = header(c, "n = 2", k, last)
+        for i in range(start):
+            body += arrow(c, pos[seq[i]], pos[seq[i + 1]], c["text"])
+        for i in range(L):
+            body += arrow(c, pos[cyc[i]], pos[cyc[(i + 1) % L]], c["text"])
+        for v in seq[:start] + cyc:
+            sh, fh = (v == s), (v == fa)
+            result = "no" if (k == last and v == s) else None
+            body += node(c, pos[v], v, sh, fh, result)
+            body += tags(c, pos[v], outs[v], ptr_names(sh, fh))
+        # 사이클 가운데: fast에서 slow까지의 거리
+        cx, cy = RING_C
+        dd = dist(s, fa)
+        if dd is None:
+            body += text(cx, cy - 8, "slow가 아직", c["muted"], 13, mono=False)
+            body += text(cx, cy + 10, "사이클 밖", c["muted"], 13, mono=False)
+        else:
+            body += text(cx, cy - 36, "fast에서 slow까지", c["muted"], 13, mono=False)
+            body += text(
+                cx, cy + 4, dd, c["no"] if k == last else c["text"], 40, weight=W_EMP
+            )
+            body += text(cx, cy + 40, "칸", c["muted"], 13, mono=False)
+        body += caption(
+            c,
+            440,
+            f["caption"],
+            c["no"] if k == last else None,
+            700 if k == last else 500,
+        )
+        return svg(CANVAS_W, 464, body, c, solid_bg)
+
+    return draw, dist
+
+
+def captions_happy(hist):
+    caps = [f"시작: slow = {hist[0][0]}, fast = step({hist[0][0]}) = {hist[0][1]}"]
+    for k in range(1, len(hist) - 1):
+        caps.append(f"slow는 한 칸({hist[k][0]}), fast는 두 칸({hist[k][1]})")
+    caps.append(f"둘 다 {hist[-1][0]}에서 만났다. 1이라 행복한 수")
+    return caps
+
+
+def captions_unhappy(hist, dist):
+    caps = [f"시작: slow = {hist[0][0]}, fast = step({hist[0][0]}) = {hist[0][1]}"]
+    for k in range(1, len(hist) - 1):
+        d = dist(*hist[k])
+        if k == 1:
+            caps.append(f"slow도 사이클에 들어섰다. 거리 {d}칸")
+        else:
+            caps.append(f"slow {hist[k][0]}, fast {hist[k][1]}. 거리가 1 줄어 {d}칸")
+    caps.append(f"둘 다 {hist[-1][0]}에서 만났다. 1이 아니라 불행한 수")
+    return caps
+
+
+def to_frames(caps):
+    return [
+        dict(step=k, caption=cap, final=k == len(caps) - 1)
+        for k, cap in enumerate(caps)
+    ]
+
+
+def post_path():
+    for p in (REPO / "_posts").glob("leetcode/*LeetCode 202*.md"):
+        return p
+    return None
+
+
+def post_is_happy():
+    """포스트의 Python 풀이 2를 실제로 돌려 isHappy 함수를 얻는다. 포스트가 없으면 None."""
+    p = post_path()
+    if p is None:
+        return None
+    blocks = re.findall(r"```python\n(.*?)```", p.read_text(), re.S)
+    code = next(b for b in blocks if "slow" in b)
+    ns = {}
+    exec(code, ns)
+    return ns["Solution"]().isHappy
+
+
+def alt_happy(seq, hist):
+    return (
+        f"n = 19에서 수열 {', '.join(map(str, seq))}(1은 자기 자신으로 돌아온다)을 따라 slow와 fast가 "
+        f"{len(hist) - 1}번째 반복에 {hist[-1][0]}에서 만나 행복한 수로 확인되는 과정"
     )
-    return draw, list(enumerate(frames))
+
+
+def alt_unhappy(seq, start, hist, dists):
+    cyc = ", ".join(map(str, seq[start:]))
+    return (
+        f"n = 2에서 시작해 사이클({cyc})에 들어가고, slow와 fast가 {len(hist) - 1}번째 반복에 "
+        f"{hist[-1][0]}에서 만나 1이 아니라 불행한 수로 확인되며, 사이클 안의 fast에서 slow까지 거리가 "
+        f"{dists[0]}에서 {dists[-1]}까지 한 번에 1씩 줄어드는 과정"
+    )
 
 
 def main(out_dir):
     out_dir = Path(out_dir)
-    out_dir.mkdir(parents=True, exist_ok=True)
-    for name, (draw, frames) in {
-        "floyd-unhappy": build_unhappy(),
-        "floyd-happy": build_happy(),
-    }.items():
-        print(name, [f for _, f in frames])
-        emit(out_dir, name, draw, frames, static=False)
+    # 예제 1
+    seq_h, _ = chain(19)
+    hist_h = run(19)
+    assert seq_h == [19, 82, 68, 100, 1] and step(1) == 1
+    assert hist_h[-1] == (1, 1) and len(hist_h) - 1 == 4
+    # 예제 2
+    seq_u, start_u = chain(2)
+    hist_u = run(2)
+    assert seq_u == [2, 4, 16, 37, 58, 89, 145, 42, 20] and start_u == 1
+    assert hist_u[-1] == (42, 42) and len(hist_u) - 1 == 7
+    draw_u, dist = make_draw_unhappy(seq_u, start_u, hist_u)
+    dists = [dist(*h) for h in hist_u]
+    assert dists[0] is None and dists[1:] == [6, 5, 4, 3, 2, 1, 0], dists
+    # 포스트 코드 대조
+    f = post_is_happy()
+    assert f is None or (f(19) is True and f(2) is False)
+    print("포스트 코드 대조:", "생략" if f is None else "일치(19 → True, 2 → False)")
+    frames_h = to_frames(captions_happy(hist_h))
+    frames_u = to_frames(captions_unhappy(hist_u, dist))
+    for fr in frames_h + frames_u:
+        print(fr["step"], fr["caption"])
+    emit_frames(out_dir, "floyd-happy", make_draw_happy(seq_h, hist_h), frames_h)
+    emit_frames(out_dir, "floyd-unhappy", draw_u, frames_u)
+    # 포스트의 이전·다음 버튼 도식 HTML과 alt는 같은 값으로 만든 것과 대조한다
+    ah = alt_happy(seq_h, hist_h)
+    au = alt_unhappy(seq_u, start_u, hist_u, dists[1:])
+    blocks = [
+        stepper_block(SLUG, "floyd-happy", len(frames_h) - 1, ah),
+        stepper_block(SLUG, "floyd-unhappy", len(frames_u) - 1, au),
+    ]
+    p = post_path()
+    in_post = p.read_text() if p else None
+    print("alt:", ah, "|", au)
+    print(
+        "포스트 스테퍼 블록 대조:",
+        "생략"
+        if in_post is None
+        else ("일치" if all(b in in_post for b in blocks) else "아직 포스트에 없음"),
+    )
     print("→", out_dir)
+    return blocks
 
 
 if __name__ == "__main__":

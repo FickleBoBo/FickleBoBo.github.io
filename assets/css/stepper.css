@@ -1,0 +1,36 @@
+.stepper-view {
+  text-align: center;
+}
+.stepper-view img {
+  max-width: 100%;
+  height: auto;
+}
+.stepper-ctrl {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 8px;
+}
+.stepper-ctrl button {
+  width: 48px;
+  height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid var(--main-border-color, #ccc);
+  border-radius: 6px;
+  background: var(--card-bg, #fff);
+  color: var(--text-color, #333);
+  font-size: 16px;
+  cursor: pointer;
+}
+.stepper-ctrl button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.stepper-ctrl svg {
+  width: 18px;
+  height: 18px;
+  fill: currentColor;
+}

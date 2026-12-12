@@ -25,11 +25,15 @@ from report_io import collect, exit_on_errors
 
 KINDS = ("정석 여부", "버그/정확성", "접근 제안", "불필요 요소", "일관성")
 VERDICTS = ("정석", "비정석", "불확실")
+# 정석 여부 판정의 근거 등급. `비정석`은 앞의 둘만 근거로 인정한다(기억만으로는 단정하지 않는다)
+GROUNDINGS = ("난이도·태그", "제약 도출", "기억")
+SOLID_GROUNDINGS = GROUNDINGS[:2]
 LANGUAGES = {"java": "Java", "c++": "C++", "python": "Python", "sql": "SQL"}
 WHERE = re.compile(r"—|(풀이(?: \d+)?)(?: · (Java|C\+\+|Python|SQL))?")
 MAX_TEXT_LENGTH = 120
 MAX_CODE_LINES = 8
 MAX_CODE_BLOCKS = 5
+MIN_QUOTE_CHARS = 4
 
 
 def scan_code(post_text):
@@ -74,8 +78,18 @@ def finding_error(f):
             return f"정석 여부의 verdict는 {'|'.join(VERDICTS)} 중 하나"
         if f["verdict"] != "정석" and not text:
             return "정석이 아니거나 불확실하면 text(더 일반적인 해·사유)가 필요"
+        grounding = f.get("grounding")
+        if grounding is not None and grounding not in GROUNDINGS:
+            return f"grounding은 {'|'.join(GROUNDINGS)} 중 하나"
+        if f["verdict"] == "비정석" and grounding not in SOLID_GROUNDINGS:
+            return (
+                f"비정석은 grounding이 {'|'.join(SOLID_GROUNDINGS)}일 때만 낼 수 있다"
+                "(기억만이면 불확실로 쓴다)"
+            )
     elif not text or not f.get("quote", "").strip():
         return "text와 quote(코드 한 줄)가 필요"
+    elif len(f["quote"].strip()) < MIN_QUOTE_CHARS:
+        return f"quote는 {MIN_QUOTE_CHARS}자 이상(너무 짧으면 엉뚱한 줄에 링크됨)"
     return None
 
 
@@ -105,12 +119,12 @@ def entry_errors(entry):
 
 
 def locate(finding, headings, code):
-    """지적이 가리키는 (표시 이름, 줄 번호) 목록. 인용이 있으면 `where` 범위의 코드 블록마다 처음 나온
-    줄이고, 인용이 없는 `정석 여부` 지적은 접근 헤딩이다. 인용을 못 찾으면 빈 목록."""
+    """지적이 가리키는 (표시 이름, 줄 번호, 일치한 줄 수) 목록. 인용이 있으면 `where` 범위의 코드 블록마다
+    처음 나온 줄이고, 인용이 없는 `정석 여부` 지적은 접근 헤딩이다. 인용을 못 찾으면 빈 목록."""
     approach, language = WHERE.fullmatch(finding["where"]).groups()
     quote = finding.get("quote", "").strip()
     if not quote:
-        return [(approach, headings[approach])]
+        return [(approach, headings[approach], 1)]
 
     found = {}
     for block_approach, block_language, number, line in code:
@@ -119,20 +133,22 @@ def locate(finding, headings, code):
         if language not in (None, block_language):
             continue
         if quote in line:
-            found.setdefault((block_approach, block_language), number)
+            first, count = found.get((block_approach, block_language), (number, 0))
+            found[(block_approach, block_language)] = (first, count + 1)
 
     prefix = len(headings) > 1
     return [
-        (f"{a} {lang}" if prefix else str(lang), number)
-        for (a, lang), number in found.items()
+        (f"{a} {lang}" if prefix else str(lang), number, count)
+        for (a, lang), (number, count) in found.items()
     ]
 
 
-def link(path, label, number):
+def link(path, label, number, count=1):
     target = os.path.relpath(path, REPO_ROOT)
     for char in "% ()":
         target = target.replace(char, f"%{ord(char):02X}")
-    return f"[{label}:{number}]({target}#L{number})"
+    more = f" (같은 인용 {count}줄 중 첫 줄)" if count > 1 else ""
+    return f"[{label}:{number}]({target}#L{number}){more}"
 
 
 def render(entry, code_budget):
@@ -150,7 +166,9 @@ def render(entry, code_budget):
             continue
 
         kind = f["verdict"] if f["kind"] == "정석 여부" else f["kind"]
-        links = " · ".join(link(entry["post"], label, n) for label, n in places)
+        if f.get("grounding"):
+            kind += f"({f['grounding']})"
+        links = " · ".join(link(entry["post"], *place) for place in places)
         block = f"- {kind}: {f['text']} — {links}"
         if f.get("code") and code_budget:
             code_budget -= 1

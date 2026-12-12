@@ -14,6 +14,7 @@ from ps_source import LANGUAGE_DISPLAY_ORDER, LANGUAGE_OF_FENCE, is_sql_only
 from repo import REPO_ROOT
 
 REQUIRED_KEYS = ("title", "date", "categories", "tags", "slug")
+CONCEPT_EXTRA_KEYS = ("description", "media_subpath", "math")  # 개념 글 전용 필수 키
 TITLE_RE = re.compile(r"^\[[^\[\]]+\] #\S+ - .+? (?P<langs>(?:\[[^\[\]]+\])+)$")
 TRAILING_LANGS_RE = re.compile(r" ((?:\[[^\[\]]+\])+)$")
 LEGACY_SECTION_RE = re.compile(r"^## (?:\d+\. 복잡도|3\. (?:코드|쿼리))$")
@@ -116,6 +117,28 @@ def front_matter_issues(fm):
             (1, "제목", f"언어 브라켓 순서는 {LANGUAGE_DISPLAY_ORDER} 고정: {langs}")
         )
     return issues, langs
+
+
+def is_concept(fm):
+    """개념 글(`categories: [DSA]`)인가. 개념 글은 PS 전용 구조 규칙(제목·섹션·풀이 헤딩)을 적용하지 않는다."""
+    return (yaml_scalar_value(fm, "categories") or "").replace(" ", "") == "[DSA]"
+
+
+def concept_issues(fm, layout):
+    """개념 글(CONCEPT.md "파일과 front matter")의 구조 규칙: 필수 키, 제목 접두, slug 접두, 코드 펜스 짝."""
+    issues = []
+    for key in (*REQUIRED_KEYS, *CONCEPT_EXTRA_KEYS):
+        if yaml_scalar_value(fm, key) is None:
+            issues.append((1, "front matter", f"필수 키가 없음: {key}"))
+    title = yaml_scalar_value(fm, "title") or ""
+    if title and not title.startswith("[DSA] "):
+        issues.append((1, "제목", f"`[DSA] ` 접두가 없음: {title}"))
+    slug = yaml_scalar_value(fm, "slug") or ""
+    if slug and not slug.startswith("dsa-"):
+        issues.append((1, "front matter", f"slug가 `dsa-`로 시작하지 않음: {slug}"))
+    if layout.unclosed is not None:
+        issues.append((layout.unclosed, "코드 블록", "코드 펜스가 닫히지 않음"))
+    return issues
 
 
 def approach_issues(layout, allow_scaffold=False):

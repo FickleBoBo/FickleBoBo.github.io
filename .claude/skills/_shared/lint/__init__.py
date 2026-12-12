@@ -7,6 +7,7 @@
 목록과 근거는 `STYLE.md`가 정본이다. 규칙을 바꾸면 거기도 같이 바꾼다.
 
 - `structure`: 구조 규칙(front matter·제목·섹션·풀이 헤딩·코드 블록·이미지)
+  (`categories: [DSA]`인 개념 글은 PS 전용 규칙 대신 `concept_issues`를 적용한다. 기준은 `CONCEPT.md`)
 - `tags`: 태그 규칙
 - `prose`: 표기 규칙(어투·맞춤법·용어·수식·아이디어 구성)
 
@@ -24,8 +25,10 @@ from post_text import front_matter_block
 from .prose import prose_issues
 from .structure import (
     approach_issues,
+    concept_issues,
     front_matter_issues,
     image_issues,
+    is_concept,
     layout_issues,
     scan_layout,
 )
@@ -61,8 +64,15 @@ def lint(path, strict=False):
     fm_lines = fm.count("\n") + 3  # '---' + 본문 + '---'
     body = [(i + fm_lines + 1, ln) for i, ln in enumerate(text.split("\n")[fm_lines:])]
 
-    fm_issues, title_langs = front_matter_issues(fm)
     layout = scan_layout(body)
+    if is_concept(fm):  # 개념 글은 PS 전용 구조 규칙(제목·섹션·풀이 헤딩)을 건너뛴다
+        return [
+            *tag_issues(fm, layout, published=f"{os.sep}_posts{os.sep}" in path),
+            *concept_issues(fm, layout),
+            *image_issues(fm, body),
+            *prose_issues(body),
+        ]
+    fm_issues, title_langs = front_matter_issues(fm)
     return [
         *tag_issues(fm, layout, published=f"{os.sep}_posts{os.sep}" in path),
         *approach_issues(

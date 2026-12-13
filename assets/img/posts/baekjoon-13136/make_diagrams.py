@@ -151,7 +151,7 @@ def make_draw():
         zc = -(-C // N)
         y = y0 + h + 46
         rows = [
-            (f"⌈{R} ÷ {N}⌉ × ⌈{C} ÷ {N}⌉ = {zr} × {zc}", c["text"], W_REG),
+            (f"⌈{R} / {N}⌉ × ⌈{C} / {N}⌉ = {zr} × {zc}", c["text"], W_REG),
             (f"{zr * zc}대", c["ok"], W_EMP),
         ]
         for s, col, wt in rows:

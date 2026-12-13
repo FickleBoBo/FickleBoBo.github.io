@@ -41,7 +41,7 @@ public class Main {
             sb.append(x >= y ? "MMM BRAINS\n" : "NO BRAINS\n");
         }
 
-        System.out.print(sb);
+        System.out.println(sb);
     }
 }
 ```

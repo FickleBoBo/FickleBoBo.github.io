@@ -1,18 +1,17 @@
-"""BaekJoon #35454 ㄱ-트로미노 타일링의 정적 도식(SVG 2개: 라이트·다크)을 다시 만든다.
+"""BaekJoon #35454 ㄱ-트로미노 타일링 포스트 1절의 도식(정적 SVG)을 만든다.
 
 같은 폴더(`assets/img/posts/baekjoon-35454/`)에 만든다:
-  tiling-{light,dark}.svg   2×3 직사각형의 맨 왼쪽 위 칸을 덮는 첫 타일 세 가지와 그 뒤의 결과.
+  tiling-{light,dark}.svg   2 x 3 직사각형의 맨 왼쪽 위 칸을 덮는 첫 타일 세 가지와, 그 뒤 채워지는지 막히는지를 보이는 도식
 
-입력 선택 이유: N = 3이 가장 작은 3의 배수라 "맨 왼쪽 열을 덮는 타일 → 2×3 직사각형 하나"
-논증(아이디어 첫 문단)을 한 장에 다 담는다.
-  - 맨 왼쪽 위 칸을 덮는 ㄱ-트로미노는 첫째·둘째 열의 2×2칸에서 한 칸을 뺀 세 가지다.
-  - 첫 열 아래 칸을 비운 모양은 그 칸을 덮을 타일이 없어 막히고, 둘째 열의 한 칸을 비운
-    두 모양은 둘째 타일이 남은 세 칸을 덮어 2×3 직사각형이 완성된다 → 2가지.
+입력 선택 이유: 지문 예제 2의 N = 3(출력 2)이다. 포스트의 논증(첫 타일이 첫 열을 모두 덮어야 하고 둘째 타일은 하나로 정해진다)이
+  모두 드러나는 가장 작은 직사각형이고, 이 블록이 되풀이되므로 N = 6에서 곱이 되는 것까지 한 줄로 이어 쓸 수 있다.
+구성: 맨 왼쪽 위 칸을 덮는 ㄱ 타일은 첫째·둘째 열의 2 x 2칸 안에 놓이며 세 가지다(2 x 2에서 빠지는 칸이 오른쪽 위, 오른쪽 아래,
+  왼쪽 아래). 첫 타일은 파랑, 남은 세 칸이 ㄱ자라 채워지면 둘째 타일은 주황, 남은 칸을 덮을 타일이 없으면 그 칸을 빨강으로 칠한다.
+  타일은 칸마다 칠하고 타일의 바깥 둘레만 굵게 그어 ㄱ 모양이 보이게 한다.
 
-값은 손으로 적지 않고 완전 탐색으로 얻는다(타일 배치 열거 → 남은 칸 채우기). 마지막에
-포스트의 Python 코드 블록(N = 3)을 실제로 돌린 결과와 채움 가짓수가 같은지 assert로 대조한다.
-색은 IMAGE_STYLE.md 역할표대로 첫 타일=blue, 둘째 타일=green, 덮을 곳이 없는 칸=orange.
-정적 도식이라 칸 안 글자는 두지 않는다.
+값은 손으로 적지 않는다. 세 가지 첫 타일을 코드로 열거해 남은 칸이 ㄱ자인지 판정한 결과를 그리고, 2 x N 직사각형을 ㄱ 타일로
+채우는 방법을 전부 세는 완전탐색(N = 1..12)이 포스트의 식 N % 3 == 0 ? 2^(N/3) : 0과 같은지, 포스트의 C++·Python 코드를
+실제로 돌린 출력(N = 2, 3, 6, 96, 99, 100)과 같은지 assert로 대조한다.
 
 사용법:
     python3 make_diagrams.py [출력 디렉토리]   # 기본: 이 스크립트가 있는 폴더
@@ -20,8 +19,10 @@
 diagram.py(팔레트·헬퍼)를 바꾸면 결과가 달라진다. 다시 만들었다면 SVG를 눈으로 확인한 뒤 커밋한다.
 """
 
+import re
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve()
@@ -30,185 +31,238 @@ sys.path.insert(0, str(REPO / ".claude" / "skills" / "_shared" / "image"))  # di
 
 from diagram import (
     CANVAS_W,
-    CELL_H,
-    CELL_W,
-    GAP,
-    HEADER_H,
     MARGIN,
-    ROW,
-    caption,
-    emit,
+    W_EMP,
+    W_REG,
+    emit_static,
     header,
-    legend,
+    line,
     rect,
     svg,
     text,
 )
 
 DEFAULT_OUT = HERE.parent
-R, C = 2, 3
-PANEL_H = R * CELL_H + (R - 1) * GAP
-PANEL_GAP = 26
-GRID_X = MARGIN
-LABEL_X = GRID_X + C * CELL_W + (C - 1) * GAP + 20
+CS = 44  # 칸 한 변(px)
+HEIGHT = 452
 
 
-def tiles(n_cols):
-    """2×n_cols 판에서 ㄱ-트로미노가 놓일 수 있는 모든 배치(2×2칸에서 한 칸을 뺀 모양)."""
+# ── 타일링 계산 ──
+def l_tiles_in_block(c0):
+    """열 c0, c0+1의 2 x 2칸에서 한 칸이 빠진 ㄱ 타일 4개. 값은 (빠진 칸, 칸 집합)."""
+    block = {(r, c) for r in (0, 1) for c in (c0, c0 + 1)}
+    return [(miss, frozenset(block - {miss})) for miss in sorted(block)]
+
+
+def first_tiles():
+    """2 x 3 직사각형에서 맨 왼쪽 위 칸 (0, 0)을 덮는 첫 타일과, 남은 세 칸이 ㄱ자(둘째 타일)인지."""
+    cells = {(r, c) for r in (0, 1) for c in range(3)}
     out = []
-    for c in range(n_cols - 1):
-        box = [(r, cc) for r in range(R) for cc in (c, c + 1)]
-        for omit in box:
-            out.append(frozenset(x for x in box if x != omit))
-    return out
-
-
-def completions(free, all_tiles):
-    """남은 칸 free를 타일로 빈틈없이 채우는 모든 방법(타일 목록의 목록)."""
-    if not free:
-        return [[]]
-    first = min(free)  # 열 우선이 아니라도 모든 방법을 세는 데는 상관없다
-    out = []
-    for t in all_tiles:
-        if first in t and t <= free:
-            for rest in completions(free - t, all_tiles):
-                out.append([t] + rest)
-    return out
-
-
-def analyze(n_cols):
-    all_tiles = tiles(n_cols)
-    board = frozenset((r, c) for r in range(R) for c in range(n_cols))
-    panels = []
-    for t in all_tiles:
-        if (0, 0) not in t:  # 맨 왼쪽 위 칸을 덮는 타일만
+    for miss, tile in l_tiles_in_block(0):
+        if (0, 0) not in tile:
             continue
-        free = board - t
-        comps = completions(free, all_tiles)
-        omit = next(
-            x for x in [(r, cc) for r in range(R) for cc in (0, 1)] if x not in t
+        rest = frozenset(cells - tile)
+        second = next(
+            (t for c0 in (0, 1) for _, t in l_tiles_in_block(c0) if t == rest),
+            None,
         )
-        panels.append(dict(first=t, omit=omit, comps=comps, free=free))
-    panels.sort(key=lambda p: (len(p["comps"]), p["omit"]))  # 막히는 모양이 맨 위
-    return board, panels
+        out.append(dict(miss=miss, first=tile, rest=rest, second=second))
+    # 보이는 순서: 빠진 칸이 오른쪽 위, 오른쪽 아래, 왼쪽 아래
+    order = {(0, 1): 0, (1, 1): 1, (1, 0): 2}
+    out.sort(key=lambda d: order[d["miss"]])
+    return out
 
 
-def post_answer(n):
-    """포스트의 Python 코드 블록을 실제로 돌려 N = n의 답을 얻는다. 포스트가 없으면 None."""
-    for d in ("_drafts", "_posts"):
-        for p in (REPO / d).glob("*/*BaekJoon 35454 *.md"):
-            code = p.read_text().split("```python\n", 1)[1].split("```", 1)[0]
-            r = subprocess.run(
-                [sys.executable, "-c", code],
-                input=f"1\n{n}\n",
-                capture_output=True,
-                text=True,
-                check=True,
-            )
-            return int(r.stdout.split()[0])
+def count_tilings(n):
+    """2 x n을 ㄱ 타일로 채우는 모든 방법의 수(맨 앞의 빈 칸을 덮는 타일을 전부 시도하는 완전탐색)."""
+    cells = {(r, c) for r in (0, 1) for c in range(n)}
+    tiles = [t for c0 in range(n - 1) for _, t in l_tiles_in_block(c0)]
+
+    def go(empty):
+        if not empty:
+            return 1
+        first = min(empty, key=lambda p: (p[1], p[0]))
+        return sum(go(empty - t) for t in tiles if first in t and t <= empty)
+
+    return go(frozenset(cells))
+
+
+def formula(n):
+    return 2 ** (n // 3) if n % 3 == 0 else 0
+
+
+def post_path():
+    for q in (REPO / "_posts").glob("baekjoon/*BaekJoon 35454 *.md"):
+        return q
     return None
 
 
-def cell_xy(panel_k, r, c):
-    x = GRID_X + c * (CELL_W + GAP)
-    y = HEADER_H + panel_k * (PANEL_H + PANEL_GAP) + r * (CELL_H + GAP)
-    return x, y
+def run_post(ns):
+    """포스트의 C++·Python 코드를 돌린 출력 목록. 포스트가 없으면 None."""
+    q = post_path()
+    if q is None:
+        return None
+    body = q.read_text()
+    cpp = re.search(r"```c\+\+\n(.*?)```", body, re.S).group(1)
+    py = re.search(r"```python\n(.*?)```", body, re.S).group(1)
+    stdin = f"{len(ns)}\n" + "".join(f"{n}\n" for n in ns)
+    outs = {}
+    with tempfile.TemporaryDirectory() as d:
+        src, exe = Path(d) / "a.cpp", Path(d) / "a.out"
+        src.write_text(cpp)
+        # macOS의 clang에는 bits/stdc++.h가 없어, 임시 폴더에 같은 이름의 헤더를 만들어 끼워 넣는다
+        shim = Path(d) / "shim" / "bits"
+        shim.mkdir(parents=True)
+        (shim / "stdc++.h").write_text(
+            "".join(
+                f"#include <{h}>\n"
+                for h in ("algorithm", "iostream", "string", "vector")
+            )
+        )
+        subprocess.run(
+            ["g++", "-std=c++23", "-O2", f"-I{shim.parent}", "-o", str(exe), str(src)],
+            check=True,
+            capture_output=True,
+        )
+        outs["c++"] = subprocess.run(
+            [str(exe)], input=stdin, capture_output=True, text=True, check=True
+        ).stdout.split()
+    outs["python"] = subprocess.run(
+        [sys.executable, "-I", "-c", py],
+        input=stdin,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.split()
+    return outs
 
 
-def make_draw(panels):
-    n = len(panels)
-    legend_y = HEADER_H + n * PANEL_H + (n - 1) * PANEL_GAP + ROW + 6
-    caption_y = legend_y + ROW + 6
-    h = caption_y + 22
-    ways = sum(len(p["comps"]) for p in panels)
+# ── 그리기 ──
+def make_draw():
+    cases = first_tiles()
+    pw = 3 * CS  # 패널 폭
+    gap = 28
+    x0 = (CANVAS_W - (3 * pw + 2 * gap)) // 2
+    y0 = 92
 
-    def draw(c, _frame, solid_bg):
-        body = header(c, f"{R}×{C} 직사각형 (N = 3)")
-        for k, p in enumerate(panels):
-            second = p["comps"][0][0] if p["comps"] else frozenset()
-            for r in range(R):
-                for cc in range(C):
-                    x, y = cell_xy(k, r, cc)
-                    pos = (r, cc)
-                    if pos in p["first"]:
-                        fill, stroke, sw = c["blue_t"], c["blue"], 3
-                    elif pos in second:
-                        fill, stroke, sw = c["green_t"], c["green"], 3
-                    elif not p["comps"] and pos == p["omit"]:
-                        fill, stroke, sw = c["orange_t"], c["orange"], 3
+    def draw(c):
+        body = header(c, "2 × 3 직사각형, 맨 왼쪽 위 칸을 덮는 첫 타일")
+        for k, case in enumerate(cases):
+            px = x0 + k * (pw + gap)
+            first, second = case["first"], case["second"]
+            # 칸 바탕
+            for r in (0, 1):
+                for col in range(3):
+                    cell = (r, col)
+                    if cell in first:
+                        fill = c["judge_t"]
+                    elif second and cell in second:
+                        fill = c["orange_t"]
+                    elif second is None and cell in case["rest"] and cell[1] == 0:
+                        fill = c["no_t"]  # 첫 열에 남은 칸: 덮을 타일이 없다
                     else:
-                        fill, stroke, sw = c["cell"], c["line"], 1.5
-                    body += rect(x, y, CELL_W, CELL_H, fill, stroke, sw)
-                    if not p["comps"] and pos == p["omit"]:
-                        body += text(
-                            x + CELL_W / 2,
-                            y + CELL_H / 2,
-                            "×",
-                            c["orange"],
-                            24,
-                            weight=700,
-                        )
-            ly = HEADER_H + k * (PANEL_H + PANEL_GAP) + PANEL_H / 2
-            side = "위" if p["omit"][0] == 0 else "아래"
-            col = "첫" if p["omit"][1] == 0 else "둘째"
+                        fill = c["cell"]
+                    body += rect(
+                        px + col * CS, y0 + r * CS, CS, CS, fill, c["line"], 1, rx=0
+                    )
+            # 타일 바깥 둘레만 굵게
+            groups = [(first, c["judge"])]
+            if second:
+                groups.append((second, c["orange"]))
+            else:
+                groups.append(
+                    (frozenset(p for p in case["rest"] if p[1] == 0), c["no"])
+                )
+            for tile, col_ in groups:
+                for r, cc in tile:
+                    x, y = px + cc * CS, y0 + r * CS
+                    if (r - 1, cc) not in tile:
+                        body += line(x, y, x + CS, y, col_, 4)
+                    if (r + 1, cc) not in tile:
+                        body += line(x, y + CS, x + CS, y + CS, col_, 4)
+                    if (r, cc - 1) not in tile:
+                        body += line(x, y, x, y + CS, col_, 4)
+                    if (r, cc + 1) not in tile:
+                        body += line(x + CS, y, x + CS, y + CS, col_, 4)
+            ok = second is not None
             body += text(
-                LABEL_X,
-                ly - 14,
-                f"{col} 열 {side} 칸을 비운 모양",
+                px + pw / 2,
+                y0 + 2 * CS + 30,
+                "둘째 타일로 채워짐" if ok else "남은 칸을 덮을 타일이 없음",
+                c["ok"] if ok else c["no"],
+                14,
+                mono=False,
+                weight=W_EMP,
+            )
+        y = y0 + 2 * CS + 86
+        rows = [
+            ("N = 3 → 채워지는 모양 2가지", c["ok"], W_EMP),
+            ("N = 6 → 2 × 3 두 개를 따로 골라 2 × 2 = 4가지", c["text"], W_REG),
+            (
+                "N = 3k → 2 × 2 × … × 2 (k개) = 2^k가지, 3의 배수가 아니면 0가지",
                 c["text"],
-                15,
-                anchor="start",
-                mono=False,
-                weight=700,
-            )
+                W_REG,
+            ),
+        ]
+        for s, col, wt in rows:
             body += text(
-                LABEL_X,
-                ly + 12,
-                "둘째 타일이 남은 세 칸을 덮는다"
-                if p["comps"]
-                else "그 칸을 덮을 타일이 없다",
-                c["green"] if p["comps"] else c["orange"],
-                15,
-                anchor="start",
-                mono=False,
+                MARGIN + 20, y, s, col, 16, anchor="start", mono=False, weight=wt
             )
-        body += legend(
-            c,
-            [
-                (c["blue_t"], c["blue"], 3, "첫 타일"),
-                (c["green_t"], c["green"], 3, "둘째 타일"),
-                (c["orange_t"], c["orange"], 3, "덮을 곳 없는 칸"),
-            ],
-            legend_y,
-            col_w=150,
-        )
-        body += caption(
-            c,
-            caption_y,
-            f"{R}×{C} 직사각형을 채우는 방법은 {ways}가지",
-            c["green"],
-            700,
-        )
-        return svg(CANVAS_W, h, body, c, solid_bg)
+            y += 30
+        ly = y + 18
+        for fill, stroke, label in [
+            (c["judge_t"], c["judge"], "첫 타일"),
+            (c["orange_t"], c["orange"], "둘째 타일(남은 세 칸)"),
+            (c["no_t"], c["no"], "덮을 타일이 없는 칸"),
+        ]:
+            body += rect(MARGIN + 20, ly - 9, 18, 18, fill, stroke, 2.5, rx=4)
+            body += text(
+                MARGIN + 46, ly, label, c["text"], 13, anchor="start", mono=False
+            )
+            ly += 28
+        return svg(CANVAS_W, HEIGHT, body, c)
 
-    return draw, ways
+    return draw
 
 
 def main(out_dir):
-    board, panels = analyze(3)
-    draw, ways = make_draw(panels)
-    assert len(panels) == 3  # 맨 왼쪽 위 칸을 덮는 첫 타일은 세 가지
-    assert [len(p["comps"]) for p in panels] == [0, 1, 1]
-    assert ways == 2 == 2 ** (3 // 3)
-    post = post_answer(3)
-    assert post is None or post == ways, (post, ways)
-    for p in panels:
-        print(
-            "첫 타일", sorted(p["first"]), "비운 칸", p["omit"], "채움", len(p["comps"])
-        )
-    print("가짓수", ways, "(포스트 코드 대조:", "생략" if post is None else "일치", ")")
-    emit(out_dir, "tiling", draw, [None], gif=False)
+    out_dir = Path(out_dir)
+    cases = first_tiles()
+    # 첫 타일 세 가지 중 채워지는 것은 정확히 2가지, 첫 열의 아래 칸을 비우는 하나만 막힌다
+    assert len(cases) == 3
+    assert [d["second"] is not None for d in cases] == [True, True, False]
+    assert [d["miss"] for d in cases] == [(0, 1), (1, 1), (1, 0)]
+    # 완전탐색 = 식
+    brute = {n: count_tilings(n) for n in range(1, 13)}
+    assert all(brute[n] == formula(n) for n in brute), brute
+    assert brute[2] == 0 and brute[3] == 2 and brute[6] == 4, brute
+    ns = [2, 3, 6, 96, 99, 100]
+    outs = run_post(ns)
+    want = [str(formula(n)) for n in ns]
+    assert outs is None or outs == {"c++": want, "python": want}, (outs, want)
+    print(
+        "포스트 코드 대조:", "생략" if outs is None else f"일치(N = {ns}, C++·Python)"
+    )
+    emit_static(out_dir, "tiling", make_draw())
+    alt = (
+        "2×3 직사각형의 맨 왼쪽 위 칸을 덮는 첫 타일 세 가지. 첫 열 아래 칸을 비운 모양은 그 칸을 덮을 타일이 없어 막히고, "
+        "둘째 열 위 칸 또는 아래 칸을 비운 두 모양은 둘째 타일이 남은 세 칸을 덮어 직사각형이 2가지로 채워진다"
+    )
+    lines = [
+        f"![{alt}](tiling-light.svg){{: .light }}",
+        f"![{alt}](tiling-dark.svg){{: .dark }}",
+    ]
+    pp = post_path()
+    in_post = pp.read_text() if pp else None
+    print("alt:", alt)
+    print(
+        "포스트 이미지 줄 대조:",
+        "생략"
+        if in_post is None
+        else ("일치" if all(s in in_post for s in lines) else "아직 포스트에 없음"),
+    )
     print("→", out_dir)
+    return lines
 
 
 if __name__ == "__main__":

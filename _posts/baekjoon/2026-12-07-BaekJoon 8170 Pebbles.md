@@ -22,11 +22,9 @@ math: true
 
 맨 오른쪽 자리를 0번으로 하고 왼쪽으로 번호를 매기면 홀수 번 자리는 승패에 영향을 주지 못한다. 상대가 홀수 번 자리에서 짝수 번 자리로 값을 밀어도, 곧바로 그만큼을 한 칸 더 밀면 짝수 번 자리가 원래대로 돌아오기 때문이다. 그러면 짝수 번 자리만 보면 되는데, 여기서 값을 미는 것은 그 자리의 값을 줄이는 것일 뿐이라 짝수 번 자리들은 서로 독립인 님 게임이 된다. 따라서 짝수 번 자리의 값을 모두 XOR한 값이 0이 아니면 선공이 이긴다.
 
-![더미 2 2에서 선공이 1번 자리의 값 중 1을 0번 자리로 넘기자 후공이 곧바로 밀어내 짝수 번 자리의 XOR이 다시 0이 되는 과정](mirroring-light.gif){: .light }
-![더미 2 2에서 선공이 1번 자리의 값 중 1을 0번 자리로 넘기자 후공이 곧바로 밀어내 짝수 번 자리의 XOR이 다시 0이 되는 과정](mirroring-dark.gif){: .dark }
+<div class="stepper" data-src="/assets/img/posts/baekjoon-8170/mirroring-{i}-{mode}.svg" data-last="4" data-alt="더미 2 2에서 선공이 한 자리의 값을 오른쪽으로 밀 때마다 후공이 곧바로 0번 자리에서 밀어내 짝수 번 자리의 XOR이 매번 다시 0이 되고, 마지막에 선공이 가져갈 돌이 없어 지는 과정"><noscript>도식은 JavaScript가 켜져 있어야 보인다.</noscript></div>
 
-![더미 1 2 4에서 맨 오른쪽 더미의 돌 1개를 가져가 짝수 번 자리의 XOR을 3에서 0으로 만드는 첫 수](winning-move-light.gif){: .light }
-![더미 1 2 4에서 맨 오른쪽 더미의 돌 1개를 가져가 짝수 번 자리의 XOR을 3에서 0으로 만드는 첫 수](winning-move-dark.gif){: .dark }
+<div class="stepper" data-src="/assets/img/posts/baekjoon-8170/winning-move-{i}-{mode}.svg" data-last="1" data-alt="더미 1 2 4에서 맨 오른쪽 더미의 돌 1개를 가져가 짝수 번 자리의 XOR을 3에서 0으로 만드는 첫 수"><noscript>도식은 JavaScript가 켜져 있어야 보인다.</noscript></div>
 
 ---
 

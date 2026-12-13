@@ -1,3 +1,14 @@
+/* 도식 위아래 여백: 정적 도식(img.light·img.dark)과 단계 넘기기 도식(.stepper) 공통 */
+:root {
+  --diagram-gap: 1rem;
+}
+.content img.light,
+.content img.dark {
+  padding: var(--diagram-gap) 0;
+}
+.stepper {
+  margin: var(--diagram-gap) 0;
+}
 .stepper-view {
   text-align: center;
 }

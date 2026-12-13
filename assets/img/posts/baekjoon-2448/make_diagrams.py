@@ -1,180 +1,331 @@
-"""BaekJoon #2448 별 찍기 - 11의 분할 구조 도식(GIF 2개)을 다시 만든다.
+"""BaekJoon #2448 별 찍기 - 11 포스트 1절의 도식(단계 넘기기)을 만든다.
 
-같은 폴더(`assets/img/posts/baekjoon-2448/`)에 만든다:
-  triangle-{light,dark}.gif   `N = 12`의 삼각형이 크기 6 삼각형 세 개로, 다시 크기 3 삼각형 아홉 개로 나뉘고
-                               크기 3에서 별 8개를 직접 찍는 4프레임 흐름.
+같은 폴더(`assets/img/posts/baekjoon-2448/`)에 프레임별 SVG를 만든다:
+  triangle-{0..4}-{light,dark}.svg   N = 12의 구획(12줄 × 24칸)이 절반 크기 셋으로, 다시 크기 3 아홉 개로 나뉘고 별이 찍히는 과정
 
-아이디어의 핵심 성질("크기 N 삼각형 = 크기 N / 2 삼각형 세 개, 위 하나는 열 +N / 2, 아래 둘은 열 +0과 +N, 크기 3이
-기저")이 한 프레임에 한 사건씩 보이게 한다: 전체 -> 크기 6 분할(오프셋 표시) -> 크기 3 분할 -> 기저 모양.
+입력 선택 이유: N = 12(= 3 × 2^2)이다. 크기 12 → 6 → 3으로 나뉘는 두 번의 분할이 모두 보이는 가장 작은 입력이다(N = 6은 분할이
+  한 번뿐이라 "계속 반으로 나눈다"가 드러나지 않는다).
+구성: 프레임 0은 크기 12 구획(dfs(0, 0, 12)가 맡는 12줄 × 24칸), 프레임 1은 코드의 세 호출(위 · 왼쪽 아래 · 오른쪽 아래)이 만드는 크기 6 구획 셋과
+  각 호출의 인자, 프레임 2는 다시 나눠 생기는 크기 3 구획 아홉 개와 인자, 프레임 3은 크기 3에서 코드가 직접 표시하는 별 8개(1줄 1개,
+  2줄 2개, 3줄 5개), 프레임 4는 아홉 구획 모두의 별 72개다. 구획은 dfs 호출 하나가 맡는 k줄 × 2k칸의 직사각형이다. 칸 하나가 가로 한 칸, 격자는 N줄 × 2N칸이다.
 
-입력 선택 이유: `12`다. N = 3 x 2^2라 반으로 나누면 12 -> 6 -> 3으로 기저에 닿고, 분할이 두 번 일어나는 가장 작은
-입력이다. 지문 예제(`24`)는 폭 2N = 48칸을 캔버스 폭 560에 넣느라 칸이 11px까지 줄어 별이 뭉개져서 쓰지 않았다.
-폭 24칸이면 칸을 22px로 키울 수 있다(격자 기본 92가 아님).
-
-값은 손으로 적지 않는다. 포스트의 재귀(`dfs`)를 그대로 옮겨 별 칸을 얻고, 분할 상자의 (행, 열) 오프셋도 같은
-호출 규칙으로 계산한다. 기저 삼각형의 줄별 별 개수(1, 2, 5)와 별 8개, 세 호출의 별 칸 합 = 전체, 만든 격자 = 포스트의
-Python 코드 블록을 N = 12로 돌린 출력을 assert로 대조한다.
-
-색은 IMAGE_STYLE.md 역할표대로 쓴다: 별은 옅은 회색 채움과 먹색 윤곽(기본), 마지막 프레임의 기저 삼각형만 지금 보는
-대상 blue, 나머지 별은 dim. 전환 시간·크기·글자·제목/단계/캡션 위치는 `diagram.py` 공용 틀을 따른다.
+별 위치는 손으로 적지 않는다. 포스트 코드와 같은 재귀로 표시한 격자를 쓰고, 재귀 없이 문자열로 삼각형을 이어 붙이는 독립 구현과
+같은지, 포스트의 C++·Python 코드를 실제로 돌린 출력(N = 3, 6, 12, 24)과 같은지 assert로 확인한다.
 
 사용법:
     python3 make_diagrams.py [출력 디렉토리]   # 기본: 이 스크립트가 있는 폴더
 
-diagram.py(팔레트·헬퍼)를 바꾸면 결과가 달라진다. 다시 만들었다면 GIF를 눈으로 확인한 뒤 커밋한다.
+diagram.py(팔레트·헬퍼)를 바꾸면 결과가 달라진다. 다시 만들었다면 SVG를 눈으로 확인한 뒤 커밋한다.
 """
 
-import io
 import re
+import subprocess
 import sys
-from contextlib import redirect_stdout
+import tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve()
 REPO = HERE.parents[4]  # assets/img/posts/{slug}/ 기준 레포 루트
 sys.path.insert(0, str(REPO / ".claude" / "skills" / "_shared" / "image"))  # diagram.py
 
-from diagram import HEADER_H, MARGIN, caption, emit, header, rect, svg, text
+from diagram import (
+    CANVAS_W,
+    MARGIN,
+    W_EMP,
+    caption,
+    emit_frames,
+    header,
+    rect,
+    stepper_block,
+    svg,
+    text,
+)
 
 DEFAULT_OUT = HERE.parent
+SLUG = "baekjoon-2448"
 N = 12
-CELL = 22  # 한 칸 크기(폭 2N = 24칸이 폭 560 안에 들어가는 값)
-STAR = CELL - 2  # 별 사각형 크기(칸 사이 2px 간격)
-X0 = MARGIN
-FS_LABEL = 15  # 칸 안 보조 라벨(산세리프 15)
-NAMES = ["위", "왼쪽 아래", "오른쪽 아래"]
+CS = 22  # 칸 크기
+GX = (CANVAS_W - N * 2 * CS) // 2
+GY = 84
+HEIGHT = 480
 
 
-def stars(sr, sc, n, acc):
-    """포스트의 재귀를 그대로 옮겨 별이 놓이는 (행, 열) 칸을 acc에 모은다."""
-    if n == 3:
-        acc.update(
-            {
-                (sr, sc + 2),
-                (sr + 1, sc + 1),
-                (sr + 1, sc + 3),
-                (sr + 2, sc),
-                (sr + 2, sc + 1),
-                (sr + 2, sc + 2),
-                (sr + 2, sc + 3),
-                (sr + 2, sc + 4),
-            }
-        )
-        return
-    stars(sr, sc + n // 2, n // 2, acc)
-    stars(sr + n // 2, sc, n // 2, acc)
-    stars(sr + n // 2, sc + n, n // 2, acc)
+def calls(n):
+    """포스트 코드와 같은 재귀. 깊이별 호출 (sr, sc, n) 목록과, n == 3에서 표시하는 별 칸을 호출 순서대로 모은다."""
+    levels, leaves = {}, []
+
+    def dfs(sr, sc, k, depth):
+        levels.setdefault(depth, []).append((sr, sc, k))
+        if k == 3:
+            stars = [(sr, sc + 2), (sr + 1, sc + 1), (sr + 1, sc + 3)]
+            stars += [(sr + 2, sc + j) for j in range(5)]
+            leaves.append(((sr, sc), stars))
+            return
+        dfs(sr, sc + k // 2, k // 2, depth + 1)
+        dfs(sr + k // 2, sc, k // 2, depth + 1)
+        dfs(sr + k // 2, sc + k, k // 2, depth + 1)
+
+    dfs(0, 0, n, 0)
+    return levels, leaves
 
 
-def split_boxes(sr, sc, n, depth, out):
-    """같은 호출 규칙으로 depth번 나눈 삼각형의 (행 오프셋, 열 오프셋, 크기)를 out에 모은다."""
-    if depth == 0:
-        out.append((sr, sc, n))
-        return
-    h = n // 2
-    split_boxes(sr, sc + h, h, depth - 1, out)
-    split_boxes(sr + h, sc, h, depth - 1, out)
-    split_boxes(sr + h, sc + n, h, depth - 1, out)
+def grid_of(n, leaves):
+    vis = [[False] * (2 * n) for _ in range(n)]
+    for _, stars in leaves:
+        for r, c in stars:
+            vis[r][c] = True
+    return ["".join("*" if x else " " for x in row) for row in vis]
 
 
-def post_solution_lines(n):
-    """포스트의 Python 코드 블록을 실제로 돌려 출력 줄을 얻는다. 포스트가 없으면 None."""
-    for d in ("_drafts", "_posts"):
-        for path in (REPO / d).glob("*/*BaekJoon 2448 *.md"):
-            code = re.search(r"```python\n(.*?)```", path.read_text(), re.S).group(1)
-            stdin, buf = sys.stdin, io.StringIO()
-            sys.stdin = io.StringIO(f"{n}\n")
-            try:
-                with redirect_stdout(buf):
-                    exec(code, {})
-            finally:
-                sys.stdin = stdin
-            return buf.getvalue().split("\n")[:-1]
+def tri_lines(n):
+    """재귀 없이 문자열을 이어 붙이는 독립 구현. 크기 3의 모양에서 시작해 두 배씩 키운다."""
+    cur = ["  *  ", " * * ", "*****"]
+    k = 3
+    while k < n:
+        pad = " " * (k)
+        nxt = [pad + row + pad for row in cur]
+        nxt += [row + " " + row for row in cur]
+        cur, k = nxt, k * 2
+        assert all(len(r) == 2 * k - 1 for r in cur)
+    return [r.rstrip() for r in cur]
+
+
+def post_path():
+    for q in (REPO / "_posts").glob("baekjoon/*BaekJoon 2448 *.md"):
+        return q
     return None
 
 
-def build_frames():
-    full = set()
-    stars(0, 0, N, full)
-    grid = ["".join("*" if (r, c) in full else " " for c in range(2 * N)) for r in range(N)]
-    sol = post_solution_lines(N)
-    assert sol is None or sol == grid  # 포스트 코드의 출력과 줄 단위로 같다
+def run_post(stdin):
+    """포스트의 C++·Python 코드를 돌린 출력(줄 오른쪽 공백 제거). 포스트가 없으면 None."""
+    q = post_path()
+    if q is None:
+        return None
+    text_ = q.read_text()
+    cpp = re.search(r"```c\+\+\n(.*?)```", text_, re.S).group(1)
+    py = re.search(r"```python\n(.*?)```", text_, re.S).group(1)
+    outs = {}
+    with tempfile.TemporaryDirectory() as d:
+        src, exe = Path(d) / "a.cpp", Path(d) / "a.out"
+        src.write_text(cpp)
+        # macOS의 clang에는 bits/stdc++.h가 없어, 임시 폴더에 같은 이름의 헤더를 만들어 끼워 넣는다
+        shim = Path(d) / "shim" / "bits"
+        shim.mkdir(parents=True)
+        (shim / "stdc++.h").write_text(
+            "".join(
+                f"#include <{h}>\n"
+                for h in ("algorithm", "iostream", "string", "vector")
+            )
+        )
+        subprocess.run(
+            ["g++", "-std=c++23", "-O2", f"-I{shim.parent}", "-o", str(exe), str(src)],
+            check=True,
+            capture_output=True,
+        )
+        o = subprocess.run(
+            [str(exe)], input=stdin, capture_output=True, text=True, check=True
+        ).stdout
+        outs["c++"] = [ln.rstrip() for ln in o.rstrip("\n").split("\n")]
+    o = subprocess.run(
+        [sys.executable, "-I", "-c", py],
+        input=stdin,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    outs["python"] = [ln.rstrip() for ln in o.rstrip("\n").split("\n")]
+    return outs
 
-    half = N // 2
-    lvl1, lvl2 = [], []
-    split_boxes(0, 0, N, 1, lvl1)
-    split_boxes(0, 0, N, 2, lvl2)
-    assert lvl1 == [(0, half, half), (half, 0, half), (half, N, half)]  # (+0, +6), (+6, +0), (+6, +12)
-    assert len(lvl2) == 9 and all(size == 3 for _, _, size in lvl2)
-    union = set()
-    for sr, sc, size in lvl2:  # 크기 3 아홉 개의 별 칸 합 = 전체, 서로 겹치지 않는다
-        acc = set()
-        stars(sr, sc, size, acc)
-        assert all(sr <= r < sr + size and sc <= c < sc + 2 * size - 1 for r, c in acc)
-        assert not (union & acc)
-        union |= acc
-    assert union == full
-    base = lvl2[0]  # 맨 위 삼각형의 맨 위 크기 3
-    base_stars = {(r, c) for r, c in full if base[0] <= r < base[0] + 3 and base[1] <= c < base[1] + 5}
-    assert len(base_stars) == 8
-    assert [sum(1 for r, _ in base_stars if r == base[0] + k) for k in range(3)] == [1, 2, 5]
 
-    texts = [
-        f"크기 {N} 삼각형 하나를 찍는다",
-        f"크기 {N}은 크기 {half} 삼각형 세 개로 나뉜다. 괄호는 (행, 열) 오프셋",
-        f"크기 {half}도 같은 배치로 크기 3 삼각형 세 개로 나뉜다",
-        "크기 3은 더 나누지 않고 별 8개(1 + 2 + 5)를 직접 찍는다",
-    ]
+def make_frames(levels, leaves):
+    first_stars = leaves[0][1]
+    all_stars = [p for _, st in leaves for p in st]
     return [
-        dict(step=k, caption=texts[k], full=full, lvl1=lvl1, lvl2=lvl2, base=base, base_stars=base_stars)
-        for k in range(4)
+        dict(
+            step=0,
+            now=levels[0],
+            old=[],
+            labels=levels[0],
+            stars=[],
+            cap="크기 12 구획(12줄 × 24칸) 하나에서 시작한다: dfs(0, 0, 12)",
+        ),
+        dict(
+            step=1,
+            now=levels[1],
+            old=levels[0],
+            labels=levels[1],
+            stars=[],
+            cap="절반 크기 구획 세 개를 위에 하나, 아래에 둘 놓는다",
+        ),
+        dict(
+            step=2,
+            now=levels[2],
+            old=levels[0] + levels[1],
+            labels=levels[2],
+            stars=[],
+            cap="한 번 더 나누면 크기 3 구획 9개(3줄 × 6칸)가 된다",
+        ),
+        dict(
+            step=3,
+            now=[(*leaves[0][0], 3)],
+            old=levels[2][1:],
+            labels=[],
+            stars=first_stars,
+            rows=True,
+            cap="크기 3은 더 나누지 않고 별 8개를 직접 표시한다",
+        ),
+        dict(
+            step=4,
+            now=[],
+            old=levels[2],
+            labels=[],
+            stars=all_stars,
+            final=True,
+            cap=f"별 8개 × 9 = {len(all_stars)}개가 표시된 격자를 줄 순서대로 출력한다",
+        ),
     ]
 
 
-def tri_box(c, sr, sc, size, stroke, sw):
-    x, y = X0 + sc * CELL, HEADER_H + sr * CELL
-    # 삼각형 밑변은 2 * size - 1칸이라 상자 폭을 그만큼만 잡아 옆 상자와 겹치지 않게 한다
-    return rect(x - 1.5, y - 1, (2 * size - 1) * CELL + 3, size * CELL + 1, "none", stroke, sw, 4)
+def make_draw(total):
+    def block(sr, sc, k, col, sw):
+        """dfs(sr, sc, k)가 맡는 구획: k줄 × 2k칸의 직사각형. 윤곽선은 구획 안쪽에 완전히 들어가게(가장자리에서 1px 띄워)
+        그려서, 이웃 구획·칸 윤곽에 가려지거나 맞닿은 변이 두 겹으로 굵어 보이지 않게 한다."""
+        i = sw / 2 + 1
+        return rect(
+            GX + sc * CS + i,
+            GY + sr * CS + i,
+            2 * k * CS - 2 * i,
+            k * CS - 2 * i,
+            "none",
+            col,
+            sw,
+            rx=0,
+        )
+
+    def draw(c, f, solid_bg):
+        body = header(c, f"N = {N}", f["step"], total)
+        # 격자 칸(표 모양). 줄별 별 개수 글자가 놓이는 칸은 윤곽을 그리지 않는다
+        for r in range(N):
+            for q in range(2 * N):
+                free = f.get("rows") and r < 3 and q >= 15
+                body += rect(
+                    GX + q * CS,
+                    GY + r * CS,
+                    CS,
+                    CS,
+                    "none" if free else c["cell"],
+                    "none" if free else c["line"],
+                    1,
+                    rx=0,
+                )
+        for r, q in f["stars"]:
+            body += rect(  # 칸 전체를 채운다(칸 윤곽선은 그대로 두어 칸 경계가 보인다)
+                GX + q * CS, GY + r * CS, CS, CS, c["ok"], c["line"], 1, rx=0
+            )
+        for sr, sc, k in f["old"]:
+            body += block(sr, sc, k, c["muted"], 2)
+        for sr, sc, k in f["now"]:
+            body += block(sr, sc, k, c["judge"], 4)
+        for sr, sc, k in f["labels"]:
+            body += text(
+                GX + (sc + k) * CS,
+                GY + (sr + k / 2) * CS,
+                f"dfs({sr}, {sc}, {k})",
+                c["judge"],
+                14 if k > 3 else 12,
+                weight=W_EMP,
+            )
+        if f.get("rows"):
+            for r, s in enumerate(["1줄: 별 1개", "2줄: 별 2개", "3줄: 별 5개"]):
+                body += text(
+                    GX + 15.5 * CS,
+                    GY + (r + 0.5) * CS,
+                    s,
+                    c["text"],
+                    13,
+                    anchor="start",
+                    mono=False,
+                )
+        cy = GY + N * CS + 36
+        body += caption(
+            c,
+            cy,
+            f["cap"],
+            c["ok"] if f.get("final") else None,
+            W_EMP if f.get("final") else 500,
+        )
+        # 범례(모든 프레임에서 같은 항목·같은 자리)
+        ly = cy + 38
+        lx = MARGIN
+        body += rect(lx + 2, ly - 8, 22, 16, "none", c["judge"], 4, rx=0)
+        body += text(
+            lx + 34,
+            ly,
+            "이번에 나눈 구획(dfs 호출)",
+            c["text"],
+            13,
+            anchor="start",
+            mono=False,
+        )
+        body += rect(lx + 222, ly - 8, 22, 16, "none", c["muted"], 2, rx=0)
+        body += text(
+            lx + 254, ly, "이미 나눈 구획", c["text"], 13, anchor="start", mono=False
+        )
+        body += rect(lx + 380, ly - 8, 16, 16, c["ok"], c["line"], 1, rx=0)
+        body += text(
+            lx + 404, ly, "표시된 별(*)", c["text"], 13, anchor="start", mono=False
+        )
+        return svg(CANVAS_W, HEIGHT, body, c)
+
+    return draw
 
 
-def draw(c, frame, solid_bg):
-    k = frame["step"]
-    out = header(c, f"N = {N}", k, 3)
-    for r, col in sorted(frame["full"]):
-        x, y = X0 + col * CELL, HEADER_H + r * CELL
-        if k == 3 and (r, col) in frame["base_stars"]:
-            out += rect(x, y, STAR, STAR, c["blue_t"], c["blue"], 2.5, 3)
-        elif k == 3:
-            out += rect(x, y, STAR, STAR, c["cell"], c["dim"], 1.5, 3)
-        else:
-            out += rect(x, y, STAR, STAR, c["tint"], c["ink"], 2, 3)
-    if k == 1:
-        for (sr, sc, size), name in zip(frame["lvl1"], NAMES):
-            out += tri_box(c, sr, sc, size, c["line"], 1.5)
-            x, y = X0 + sc * CELL, HEADER_H + sr * CELL
-            out += text(x + 8, y + 18, name, c["text"], FS_LABEL, anchor="start", mono=False, weight=700)
-            out += text(x + 8, y + 38, f"(+{sr}, +{sc})", c["muted"], FS_LABEL, anchor="start", mono=False)
-    if k >= 2:
-        for sr, sc, size in frame["lvl2"]:
-            is_base = k == 3 and (sr, sc, size) == frame["base"]
-            out += tri_box(c, sr, sc, size, c["blue"] if is_base else c["line"], 2.5 if is_base else 1.5)
-    cap_y = HEADER_H + N * CELL + 26
-    last = k == 3
-    out += caption(c, cap_y, frame["caption"], color=c["green"] if last else None, weight=700 if last else 500)
-    return svg(560, cap_y + 22, out, c, solid_bg)
-
-
-def alt_text():
-    half = N // 2
-    return (
-        f"N = {N}의 별 삼각형이 크기 {half} 삼각형 세 개로, 다시 크기 3 삼각형 아홉 개로 나뉘고 "
-        "크기 3에서 1줄 1개, 2줄 2개, 3줄 5개의 별 8개를 직접 찍는 4단계 도식"
+def main(out_dir):
+    out_dir = Path(out_dir)
+    levels, leaves = calls(N)
+    assert [len(levels[d]) for d in range(3)] == [1, 3, 9]
+    assert levels[1] == [(0, 6, 6), (6, 0, 6), (6, 12, 6)]
+    assert len(leaves) == 9 and all(len(st) == 8 for _, st in leaves)
+    assert leaves[0][0] == (0, 9)
+    # 별 격자 = 독립 구현 = 포스트 코드 출력
+    for n in (3, 6, 12, 24, 48):
+        _, lv = calls(n)
+        g = [r.rstrip() for r in grid_of(n, lv)]
+        assert g == tri_lines(n), n
+    outs = {}
+    for n in (3, 6, 12, 24):
+        _, lv = calls(n)
+        want = [r.rstrip() for r in grid_of(n, lv)]
+        got = run_post(f"{n}\n")
+        outs[n] = got
+        assert got is None or got == {"c++": want, "python": want}, n
+    print(
+        "포스트 코드 대조:",
+        "생략" if outs[12] is None else "일치(N = 3, 6, 12, 24 출력, C++·Python)",
     )
+    frames = make_frames(levels, leaves)
+    total = len(frames) - 1
+    assert len([p for _, st in leaves for p in st]) == 72 == 8 * 3**2
+    for f in frames:
+        print(f["step"], f["cap"])
+    emit_frames(out_dir, "triangle", make_draw(total), frames)
+    alt = (
+        "N = 12의 12줄 × 24칸 구획이 크기 6 구획 세 개로, 다시 크기 3 구획 아홉 개로 나뉘고, "
+        "크기 3에서 1줄 1개, 2줄 2개, 3줄 5개의 별 8개를 직접 표시해 모두 72개가 찍히는 과정"
+    )
+    block = stepper_block(SLUG, "triangle", total, alt)
+    pp = post_path()
+    in_post = pp.read_text() if pp else None
+    print("alt:", alt)
+    print(
+        "포스트 스테퍼 블록 대조:",
+        "생략"
+        if in_post is None
+        else ("일치" if block in in_post else "아직 포스트에 없음"),
+    )
+    print("→", out_dir)
+    return block
 
 
 if __name__ == "__main__":
-    out_dir = Path(sys.argv[1]) if len(sys.argv) > 1 else DEFAULT_OUT
-    frames = build_frames()
-    emit(out_dir, "triangle", draw, frames, static=False)
-    print("alt:", alt_text())
-    print("frames:", len(frames), "stars:", len(frames[0]["full"]))
+    main(sys.argv[1] if len(sys.argv) > 1 else DEFAULT_OUT)

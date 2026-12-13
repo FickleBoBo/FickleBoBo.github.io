@@ -1,25 +1,26 @@
-"""BaekJoon #24723 녹색거탑의 갈림길 도식(정적 SVG 2개)을 다시 만든다.
+"""BaekJoon #24723 녹색거탑 포스트 1절의 도식(정적 SVG)을 만든다.
 
 같은 폴더(`assets/img/posts/baekjoon-24723/`)에 만든다:
-  paths-{light,dark}.svg   3층 탑의 윗면 배치, 아래층(마지막은 바닥)으로 갈라지는 두 갈래, 칸까지의 경로 수.
+  paths-{light,dark}.svg   3층 거탑에서 블록마다 아래로 갈라지는 두 길과, 칸마다 정상에서 그 칸까지의 경로 수
 
-어느 블록에서든 선택지가 둘이라는 배치를 지문 그림 없이도 보이게 하는 것이 목적이다.
+입력 선택 이유: N = 3이다. 지문 예제(N = 1, 2)보다 한 층 더 쌓아야 경로 수가 위에서 이어지는 칸의 합(1, 2, 1 → 1, 3, 3, 1)으로
+  모이는 파스칼 삼각형 모양이 처음 드러나고, 바닥 합 8 = 2^3이 갈림길 3번(2 × 2 × 2)과 맞는 것도 보인다.
+구성: 정상 블록부터 층마다 블록이 하나씩 늘어나는 삼각형을 놓고, 블록에서 아래층 두 블록(마지막 층은 바닥 칸 두 곳)으로 선을 긋는다.
+  칸 안의 숫자는 정상에서 그 칸까지 내려오는 경로 수다(위에서 이어지는 칸의 값을 더함). 바닥 칸은 초록으로 칠하고 합이 2^N임을 아래에 쓴다.
 
-입력 선택 이유: N = 3. 가운데 칸에서 두 경로가 합쳐지는 가장 작은 높이다.
-
-경로 수는 한 층씩 두 갈래로 나눠 계산하고, 바닥의 합이 모든 좌우 선택을 나열한 개수와 같으며 포스트의
-Python 코드 블록 출력과 같은지 assert로 대조한다.
-색은 IMAGE_STYLE.md 역할표대로 블록=tint(기본), 바닥=cell(옅은 채움), 합계=green(확정·정답)이다.
+값은 손으로 적지 않는다. 칸마다 경로 수는 위에서 이어지는 칸의 합으로 계산하고, "갈림길마다 왼쪽·오른쪽"을 모두 나열한 경로(2^N개)를
+오른쪽을 고른 횟수로 모아 센 독립 계산, 포스트의 Python 코드를 실제로 돌린 출력(N = 1~5)과 assert로 대조한다.
 
 사용법:
     python3 make_diagrams.py [출력 디렉토리]   # 기본: 이 스크립트가 있는 폴더
+
+diagram.py(팔레트·헬퍼)를 바꾸면 결과가 달라진다. 다시 만들었다면 SVG를 눈으로 확인한 뒤 커밋한다.
 """
 
-import io
-import math
 import re
+import subprocess
 import sys
-from contextlib import redirect_stdout
+from collections import Counter
 from itertools import product
 from pathlib import Path
 
@@ -29,101 +30,173 @@ sys.path.insert(0, str(REPO / ".claude" / "skills" / "_shared" / "image"))  # di
 
 from diagram import (
     CANVAS_W,
-    FS_CAPTION,
-    HEADER_H,
-    ROW,
-    caption,
-    emit,
+    MARGIN,
+    W_EMP,
+    W_REG,
+    emit_static,
     header,
+    line,
     rect,
     svg,
     text,
 )
 
+DEFAULT_OUT = HERE.parent
 N = 3
-DX, DY = 62, 78  # 이웃 칸 중심 간격의 절반(가로), 층 간격
-HW, HH = 46, 24  # 마름모 윗면의 반폭·반높이
-SUPERSCRIPT = str.maketrans("0123456789", "⁰¹²³⁴⁵⁶⁷⁸⁹")
+BW, BH = 56, 40  # 블록 폭·높이
+PITCH, ROW_GAP = 84, 82
+TOP_Y = 92
+HEIGHT = 556
 
 
-def post_solution():
-    for d in ("_drafts", "_posts"):
-        for path in (REPO / d).glob("*/*BaekJoon 24723 *.md"):
-            code = re.search(r"```python\n(.*?)```", path.read_text(), re.DOTALL).group(
-                1
-            )
-            stdin, buf = sys.stdin, io.StringIO()
-            sys.stdin = io.StringIO(f"{N}\n")
-            try:
-                with redirect_stdout(buf):
-                    exec(code, {})
-            finally:
-                sys.stdin = stdin
-            return int(buf.getvalue())
-    raise FileNotFoundError("BaekJoon 24723 포스트가 없음")
-
-
-def build_frame():
+def counts(n):
+    """층마다 칸의 경로 수. 0번째 줄은 정상, n번째 줄(길이 n + 1)은 바닥."""
     rows = [[1]]
-    for _ in range(N):
+    for _ in range(n):
         prev = rows[-1]
-        row = [0] * (len(prev) + 1)
-        for i, v in enumerate(prev):
-            row[i] += v
-            row[i + 1] += v
-        rows.append(row)
-    total = sum(rows[-1])
-    assert total == len(list(product("LR", repeat=N))) == 2**N == post_solution()
-    return dict(rows=rows, total=total)
+        rows.append(
+            [
+                (prev[j - 1] if j > 0 else 0) + (prev[j] if j < len(prev) else 0)
+                for j in range(len(prev) + 1)
+            ]
+        )
+    return rows
 
 
-def center(i, j):
-    return CANVAS_W / 2 + (2 * j - i) * DX, HEADER_H + HH + i * DY
+def independent(n):
+    """갈림길 n번에서 왼쪽/오른쪽(0/1)을 모두 나열하고, 오른쪽을 고른 횟수별로 센 바닥 칸의 경로 수."""
+    c = Counter(sum(path) for path in product((0, 1), repeat=n))
+    return [c[j] for j in range(n + 1)]
 
 
-def arrow(a, b, color):
-    (x1, y1), (x2, y2) = a, b
-    length = math.hypot(x2 - x1, y2 - y1)
-    ux, uy = (x2 - x1) / length, (y2 - y1) / length
-    sx, sy = x1 + ux * 28, y1 + uy * 28
-    ex, ey = x2 - ux * 28, y2 - uy * 28
-    bx, by = ex - ux * 9, ey - uy * 9
-    return (
-        f'<line x1="{sx:.1f}" y1="{sy:.1f}" x2="{bx:.1f}" y2="{by:.1f}" stroke="{color}" stroke-width="2.5" stroke-linecap="round"/>'
-        f'<path d="M{ex:.1f} {ey:.1f} L{bx - uy * 5:.1f} {by + ux * 5:.1f} L{bx + uy * 5:.1f} {by - ux * 5:.1f} Z" fill="{color}"/>'
+def post_path():
+    for q in (REPO / "_posts").glob("baekjoon/*BaekJoon 24723 *.md"):
+        return q
+    return None
+
+
+def run_post(n):
+    """포스트 Python 코드를 실제로 돌린 출력. 포스트가 없으면 None."""
+    q = post_path()
+    if q is None:
+        return None
+    code = re.search(r"```python\n(.*?)```", q.read_text(), re.S).group(1)
+    return subprocess.run(
+        [sys.executable, "-I", "-c", code],
+        input=f"{n}\n",
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+
+
+def make_draw():
+    rows = counts(N)
+
+    def cx(k, i):
+        return CANVAS_W / 2 + (i - k / 2) * PITCH
+
+    def ry(k):
+        return TOP_Y + k * ROW_GAP
+
+    def draw(c):
+        body = header(c, f"N = {N}")
+        # 선: 칸마다 아래 두 칸으로
+        for k in range(N):
+            for i in range(k + 1):
+                for d in (0, 1):
+                    body += line(
+                        cx(k, i),
+                        ry(k) + BH,
+                        cx(k + 1, i + d),
+                        ry(k + 1),
+                        c["text"],
+                        1.5,
+                    )
+        for k, row in enumerate(rows):
+            floor = k == N
+            label = "바닥" if floor else f"{N - k}층"
+            body += text(
+                MARGIN,
+                ry(k) + BH / 2,
+                label,
+                c["muted"],
+                14,
+                anchor="start",
+                mono=False,
+            )
+            for i, v in enumerate(row):
+                x = cx(k, i) - BW / 2
+                if floor:
+                    body += rect(x, ry(k), BW, BH, c["ok_t"], c["ok"], 2.5, rx=6)
+                    body += text(cx(k, i), ry(k) + BH / 2, v, c["ok"], 18, weight=W_EMP)
+                else:
+                    body += rect(x, ry(k), BW, BH, c["tint"], c["text"], 1.5, rx=6)
+                    body += text(
+                        cx(k, i), ry(k) + BH / 2, v, c["text"], 18, weight=W_REG
+                    )
+        y = ry(N) + BH + 48
+        total = sum(rows[N])
+        calc = [
+            (" + ".join(str(v) for v in rows[N]) + f" = {total}", c["text"], W_REG),
+            (
+                f"갈림길 {N}번, 매번 2가지: {' × '.join(['2'] * N)} = {total}",
+                c["ok"],
+                W_EMP,
+            ),
+        ]
+        for s, col, wt in calc:
+            body += text(
+                MARGIN + 20, y, s, col, 16, anchor="start", mono=False, weight=wt
+            )
+            y += 30
+        ly = y + 14
+        lx = MARGIN + 20
+        for fill, stroke, sw, label in [
+            (c["tint"], c["text"], 1.5, "블록: 정상에서 그 블록까지의 경로 수"),
+            (c["ok_t"], c["ok"], 2.5, "바닥: 정상에서 바닥까지의 경로 수"),
+        ]:
+            body += rect(lx, ly - 9, 18, 18, fill, stroke, sw, rx=4)
+            body += text(lx + 26, ly, label, c["text"], 13, anchor="start", mono=False)
+            ly += 28
+        return svg(CANVAS_W, HEIGHT, body, c)
+
+    return draw
+
+
+def main(out_dir):
+    out_dir = Path(out_dir)
+    for n in range(1, 6):
+        rows = counts(n)
+        assert rows[n] == independent(n), n
+        assert sum(rows[n]) == 2**n, n
+        assert [len(r) for r in rows] == list(range(1, n + 2))
+    assert counts(N)[N] == [1, 3, 3, 1]
+    outs = {n: run_post(n) for n in range(1, 6)}
+    assert outs[1] is None or all(outs[n] == str(sum(counts(n)[n])) for n in outs), outs
+    assert outs[1] is None or (outs[1], outs[2]) == ("2", "4")  # 지문 예제
+    print("포스트 코드 대조:", "생략" if outs[1] is None else "일치(N = 1~5, 예제 2·4)")
+    emit_static(out_dir, "paths", make_draw())
+    alt = (
+        f"{N}층 녹색거탑에서 블록마다 아래층 두 곳으로 갈라지는 길과, 칸마다 정상에서 그 칸까지의 경로 수. "
+        f"바닥의 {', '.join(str(v) for v in counts(N)[N])}을 더하면 {2**N}이다"
     )
-
-
-def draw(c, f, solid_bg):
-    rows = f["rows"]
-    out = header(c, f"N = {N}")
-    floor_y = center(N, 0)[1]
-    out += rect(40, floor_y - 30, CANVAS_W - 80, 60, c["cell"], c["line"], rx=8)
-    out += text(CANVAS_W - 52, floor_y - 16, "바닥", c["text"], 13, "end", mono=False)
-    for i in range(N):
-        for j in range(len(rows[i])):
-            for k in (j, j + 1):
-                out += arrow(center(i, j), center(i + 1, k), c["ink"])
-    for i, row in enumerate(rows):
-        for j, v in enumerate(row):
-            x, y = center(i, j)
-            if i < N:
-                out += f'<path d="M{x} {y - HH} L{x + HW} {y} L{x} {y + HH} L{x - HW} {y} Z" fill="{c["tint"]}" stroke="{c["line"]}" stroke-width="1.5"/>'
-            out += text(x, y, v, c["text"], 22, weight=700)
-
-    base = floor_y + 30 + ROW
-    out += caption(c, base, "칸의 수 = 정상에서 그 칸까지의 경로 수 (파스칼의 삼각형)")
-    sums = " + ".join(map(str, rows[-1]))
-    out += caption(
-        c,
-        base + ROW,
-        f"{sums} = {f['total']} = 2{str(N).translate(SUPERSCRIPT)}",
-        c["green"],
-        700,
+    lines = [
+        f"![{alt}](paths-light.svg){{: .light }}",
+        f"![{alt}](paths-dark.svg){{: .dark }}",
+    ]
+    pp = post_path()
+    in_post = pp.read_text() if pp else None
+    print("alt:", alt)
+    print(
+        "포스트 이미지 줄 대조:",
+        "생략"
+        if in_post is None
+        else ("일치" if all(s in in_post for s in lines) else "아직 포스트에 없음"),
     )
-    return svg(CANVAS_W, int(base + ROW + FS_CAPTION + 10), out, c, solid_bg)
+    print("→", out_dir)
+    return lines
 
 
 if __name__ == "__main__":
-    out_dir = Path(sys.argv[1]) if len(sys.argv) > 1 else HERE.parent
-    emit(out_dir, "paths", draw, [build_frame()], gif=False)
+    main(sys.argv[1] if len(sys.argv) > 1 else DEFAULT_OUT)

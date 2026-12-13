@@ -45,6 +45,7 @@ from diagram import (
 DEFAULT_OUT = HERE.parent
 CS = 44  # 칸 한 변(px)
 HEIGHT = 452
+OUT = 4  # 타일 둘레 두께(px, 타일 안쪽으로)
 
 
 # ── 타일링 계산 ──
@@ -165,7 +166,8 @@ def make_draw():
                     body += rect(
                         px + col * CS, y0 + r * CS, CS, CS, fill, c["line"], 1, rx=0
                     )
-            # 타일 바깥 둘레만 굵게
+            # 타일 바깥 둘레만 굵게. 둘레를 칸 경계에 걸쳐 긋고 자기 타일 안쪽만 남기도록 잘라(clipPath),
+            # 이웃 타일의 둘레와 서로 덮이거나 겹쳐 두꺼워지지 않게 한다.
             groups = [(first, c["judge"])]
             if second:
                 groups.append((second, c["orange"]))
@@ -173,17 +175,24 @@ def make_draw():
                 groups.append(
                     (frozenset(p for p in case["rest"] if p[1] == 0), c["no"])
                 )
-            for tile, col_ in groups:
+            for j, (tile, col_) in enumerate(groups):
+                cid = f"t{k}{j}"
+                body += f'<clipPath id="{cid}">'
+                for r, cc in tile:
+                    body += f'<rect x="{px + cc * CS}" y="{y0 + r * CS}" width="{CS}" height="{CS}"/>'
+                body += "</clipPath>"
+                body += f'<g clip-path="url(#{cid})">'
                 for r, cc in tile:
                     x, y = px + cc * CS, y0 + r * CS
                     if (r - 1, cc) not in tile:
-                        body += line(x, y, x + CS, y, col_, 4)
+                        body += line(x, y, x + CS, y, col_, 2 * OUT)
                     if (r + 1, cc) not in tile:
-                        body += line(x, y + CS, x + CS, y + CS, col_, 4)
+                        body += line(x, y + CS, x + CS, y + CS, col_, 2 * OUT)
                     if (r, cc - 1) not in tile:
-                        body += line(x, y, x, y + CS, col_, 4)
+                        body += line(x, y, x, y + CS, col_, 2 * OUT)
                     if (r, cc + 1) not in tile:
-                        body += line(x + CS, y, x + CS, y + CS, col_, 4)
+                        body += line(x + CS, y, x + CS, y + CS, col_, 2 * OUT)
+                body += "</g>"
             ok = second is not None
             body += text(
                 px + pw / 2,

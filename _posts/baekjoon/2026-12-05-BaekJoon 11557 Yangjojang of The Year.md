@@ -52,7 +52,7 @@ public class Main {
             sb.append(ans).append("\n");
         }
 
-        System.out.print(sb);
+        System.out.println(sb);
     }
 }
 ```

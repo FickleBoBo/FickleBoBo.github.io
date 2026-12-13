@@ -96,7 +96,7 @@ class DiagramErrorTest(unittest.TestCase):
         self.assertIsNone(rr.diagram_error("해당 없음: 상태 변화 없음", IDS))
 
     def test_candidate_limit_and_shape(self):
-        c = {"unit": "I1", "show": "큐", "format": "GIF", "input": "3"}
+        c = {"unit": "I1", "show": "큐", "format": "단계 넘기기", "input": "3"}
         self.assertIsNone(rr.diagram_error([c], IDS))
         self.assertIsNotNone(rr.diagram_error([c, c, c], IDS))
         self.assertIsNotNone(rr.diagram_error([{**c, "unit": "I9"}], IDS))

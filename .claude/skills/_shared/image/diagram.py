@@ -1,23 +1,17 @@
 """블로그 도식용 공용 모듈(가이드 정본은 IMAGE_STYLE.md).
 
-새 도식은 파일 아래쪽 `새 도식의 기본 어휘` 구간(`mark`·`state_legend`·`NUM_*`·`W_*`)과 `judge`/`ok`/`no` 토큰을 쓴다.
-옛 상수·토큰·헬퍼(`CELL_*`·`FS_CELL`·`legend`·`cell_xy`·`blue`·`orange` 등)는 기존 PS 도식 스크립트가
-새 규격으로 옮겨질 때까지만 남겨 두고, 모두 옮긴 뒤 지운다.
+구성: 색 토큰 `THEMES`(라이트·다크), 틀 상수(`CANVAS_W`·`MARGIN`·`HEADER_H`·`FS_*`), SVG 조각(`text`·`rect`·
+`circle`·`line`), 틀 헬퍼(`header`·`caption`·`legend`·`svg`), 숫자 상태 어휘(`mark`·`state_legend`·`NUM_*`·`W_*`),
+출력(`emit_static`·`emit_frames`·`stepper_block`)이다.
 
-도식 하나는 `draw(c, frame, solid_bg) -> str` 함수(`svg(...)`로 감싼 SVG 문자열 반환, `solid_bg`는
-GIF용 단색 배경 여부)로 쓰고, `emit`이 라이트/다크 SVG와 (프레임이 여럿이면) GIF를 만든다.
-알고리즘 상태(프레임)는 호출하는 쪽이 코드로 계산해 넘긴다.
+도식 하나는 그리는 함수(정적은 `draw(c)`, 단계 넘기기는 `draw(c, frame, solid_bg)`)로 쓰고 `svg(...)`로 감싼
+SVG 문자열을 돌려준다. 알고리즘 상태(프레임)는 호출하는 쪽이 코드로 계산해 넘긴다.
 정적 도식은 `emit_static`으로 라이트·다크 SVG를 낸다.
-상태가 변하는 흐름은 `emit_frames`로 프레임별 SVG를 내고 `stepper_block`의 HTML을 포스트에 넣는다(GIF 대신).
-`emit`의 GIF 출력(`save_gif`·`raster`)은 기존 도식용이다. 래스터화에 `rsvg-convert`(brew install librsvg)와 Pillow가 필요하다.
+상태가 변하는 흐름은 `emit_frames`로 프레임별 SVG를 내고 `stepper_block`의 HTML을 포스트에 넣는다.
 """
 
-import io
-import subprocess
 import xml.etree.ElementTree as ET
 from pathlib import Path
-
-from PIL import Image
 
 THEMES = {
     "light": dict(
@@ -85,15 +79,12 @@ THEMES = {
 SANS = "Pretendard, 'Apple SD Gothic Neo', 'Noto Sans KR', system-ui, sans-serif"
 MONO = SANS
 
-# ── 옛 틀: 기존 도식 스크립트용(새 도식의 틀은 IMAGE_STYLE.md `고정`) ──
+# ── 틀(IMAGE_STYLE.md `고정`) ──
 CANVAS_W = 560  # 캔버스 폭
 MARGIN = 16  # 제목·단계·범례·캡션의 왼쪽 시작 x
 HEADER_H = 68  # 제목(y 24)·단계(y 46) 아래, 그림이 시작하는 y
-CELL_W, CELL_H, GAP = 92, 60, 8  # 격자 칸
-FS_TITLE, FS_STEP, FS_CAPTION, FS_LEGEND, FS_CELL = 16, 13, 15, 15, 24
-ROW = 34  # 그림 아래 상태 줄·범례·캡션 사이 세로 간격
+FS_TITLE, FS_STEP, FS_CAPTION, FS_LEGEND = 16, 13, 15, 15
 LEGEND_ROW = 28  # 범례 항목 줄 간격
-FRAME_MS, LAST_MS = 2000, 3500  # GIF: 프레임당, 마지막 프레임
 
 
 def esc(s):
@@ -110,7 +101,7 @@ def text(x, y, s, fill, size=15, anchor="middle", mono=True, weight=500):
 
 
 def svg(w, h, body, c, solid_bg=False):
-    """정적 SVG는 투명 배경(사이트 배경에 녹는다), GIF는 단색 배경(solid_bg)."""
+    """투명 배경(사이트 배경에 녹는다). solid_bg는 옛 GIF용 인자로 지금은 항상 False(스크립트 호환용)."""
     bg = f'<rect width="{w}" height="{h}" fill="{c["bg"]}"/>' if solid_bg else ""
     return (
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" width="{w}" height="{h}" '
@@ -136,15 +127,8 @@ def line(x1, y1, x2, y2, stroke, sw=1.5):
     )
 
 
-def pointer(cx, y, label, color):
-    """칸 아래 삼각형 포인터와 라벨."""
-    return f'<path d="M{cx} {y} l-7 11 h14 z" fill="{color}"/>' + text(
-        cx, y + 24, label, color, 15, weight=700
-    )
-
-
 def header(c, title, step=None, total=None, unit="단계"):
-    """제목(도식이 다루는 입력)과, GIF면 `k / N단계`(첫 프레임은 `시작`)를 왼쪽 위에 쓴다."""
+    """제목(도식이 다루는 입력)과, 단계 넘기기 도식이면 `k / N단계`(첫 프레임은 `시작`)를 왼쪽 위에 쓴다."""
     out = text(MARGIN, 24, title, c["text"], FS_TITLE, anchor="start", weight=700)
     if step is not None:
         label = f"{step} / {total}{unit}" if step else "시작"
@@ -177,22 +161,7 @@ def legend(c, items, y, cols=3, col_w=170):
     return out
 
 
-def grid_x0(cols):
-    """칸 cols개를 가로 가운데에 놓는 왼쪽 x."""
-    return (CANVAS_W - (cols * CELL_W + (cols - 1) * GAP)) // 2
-
-
-def cell_xy(i, j, cols):
-    """격자 (i, j)칸의 왼쪽 위 좌표."""
-    return grid_x0(cols) + j * (CELL_W + GAP), HEADER_H + i * (CELL_H + GAP)
-
-
-def grid_bottom(rows):
-    """격자 rows줄의 아래 끝 y."""
-    return HEADER_H + rows * CELL_H + (rows - 1) * GAP
-
-
-# ── 새 도식의 기본 어휘: 상태를 신호 색으로 보이는 헬퍼(가이드는 IMAGE_STYLE.md `자유`) ──
+# ── 숫자 상태 어휘: 상태를 신호 색으로 보이는 헬퍼(가이드는 IMAGE_STYLE.md `자유`) ──
 FS_LABEL = 13  # 범례·단계·보조 라벨
 NUM_L, NUM_S = 24, 19  # 격자 숫자 크기: 칸이 넉넉한 큰 격자, 열이 많은 촘촘한 격자
 W_REG, W_EMP = 500, 700  # 글자 굵기는 두 단계뿐: 보통, 지금 일어나는 일(강조)
@@ -288,63 +257,3 @@ def stepper_block(slug, name, last, alt):
         .replace("__LAST__", str(last))
         .replace("__ALT__", alt.replace('"', "&quot;"))
     )
-
-
-def raster(svg_text, scale=2.5):
-    p = subprocess.run(
-        ["rsvg-convert", "-z", str(scale), "-f", "png"],
-        input=svg_text.encode(),
-        capture_output=True,
-        check=True,
-    )
-    return Image.open(io.BytesIO(p.stdout)).convert("RGB")
-
-
-def save_gif(images, path, ms=FRAME_MS, last_ms=LAST_MS):
-    q = [
-        im.quantize(
-            colors=128, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE
-        )
-        for im in images
-    ]
-    q[0].save(
-        path,
-        save_all=True,
-        append_images=q[1:],
-        duration=[ms] * (len(q) - 1) + [last_ms],
-        loop=0,
-        optimize=True,
-        disposal=1,
-    )
-
-
-def emit(
-    out_dir,
-    name,
-    draw,
-    frames,
-    static_index=-1,
-    gif=True,
-    static=True,
-    ms=FRAME_MS,
-    last_ms=LAST_MS,
-):
-    """`{name}-light|dark.svg`(정적, frames[static_index], static=True일 때)와 gif=True면 `{name}-{mode}.gif`를 쓴다.
-    static=False면 SVG 파일은 쓰지 않고 XML 검증만 한다(GIF만 쓰는 도식).
-    draw(c, frame, solid_bg) -> svg 문자열."""
-    out = Path(out_dir)
-    out.mkdir(parents=True, exist_ok=True)
-    for mode, c in THEMES.items():
-        svg_text = draw(c, frames[static_index], False)
-        ET.fromstring(
-            svg_text
-        )  # XML 오류면 ParseError로 멈춘다(깨진 SVG를 쓰지 않는다)
-        if static:
-            (out / f"{name}-{mode}.svg").write_text(svg_text)
-        if gif and len(frames) > 1:
-            save_gif(
-                [raster(draw(c, f, True)) for f in frames],
-                out / f"{name}-{mode}.gif",
-                ms=ms,
-                last_ms=last_ms,
-            )

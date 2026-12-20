@@ -122,6 +122,8 @@ tags:
   # ── geometry ─────────────────────────────────────────────────
   geometry: { parents: [] }
   convex hull: { parents: [geometry] }
+  graham scan: { parents: [convex hull] }
+  monotone chain: { parents: [convex hull] }
   rotating calipers: { parents: [convex hull] }
   ccw: { parents: [geometry] }
   segment intersection: { parents: [geometry] }
